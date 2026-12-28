@@ -46,25 +46,92 @@ Not yet proven on a real router: turning passthrough on or off from this app, th
 - **Private details are removed.** Passwords, IMEI, ICCID, phone numbers, cell IDs, MAC addresses and public IP addresses are removed from reports and logs. Your router password is saved only on your own computer.
 - The app never flashes firmware.
 
-## Install (Linux)
+## Installation
 
-You need Python 3 and, for the desktop window, pywebview with a window toolkit:
+Pick the path that matches your computer. None of these steps need administrator rights, and none of them change your saved router settings in `~/.config/suncomm-ui`.
 
-- GTK 3 with WebKitGTK and PyGObject, or
-- Qt with Qt WebEngine.
+### 1. Pre-built binaries (easiest — no Python required)
 
-1. Unzip this file.
-2. Open a terminal in the unzipped folder.
-3. Install pywebview if it is not installed yet, for example in a folder next to the app:
+Download the file for your system from [GitHub Releases](https://github.com/jameslapc/suncomm-control-center/releases):
 
-       python3 -m venv desktop-venv
-       desktop-venv/bin/pip install pywebview
+| System | File | What to do |
+| --- | --- | --- |
+| Windows | `SuncommControlCenter-windows-x64.zip` | Unzip, then double-click `SuncommControlCenter.exe`. |
+| macOS (Apple Silicon) | `SuncommControlCenter-macos-arm64.zip` | Unzip, then open **Suncomm Control Center.app**. If macOS blocks it, right-click the app and choose Open. |
+| Linux | `SuncommControlCenter-linux-x64.tar.gz` | Extract, then run `./install.sh` or start `./SuncommControlCenter`. |
 
-4. Add the app to your menu:
+Each release also includes `SHA256SUMS.txt` so you can check the download.
 
-       ./install-desktop.sh
+### 2. Install scripts (from a clone or zip)
 
-5. Open **Suncomm Control Center** from your applications menu, or run `./SuncommControlCenter`.
+You need **Python 3.10 or newer**. The installer creates a private `.venv`, installs the desktop window library, and adds a menu / Start Menu entry. Re-running the installer upgrades in place.
+
+**Linux and macOS**
+
+```
+git clone https://github.com/jameslapc/suncomm-control-center.git
+cd suncomm-control-center
+./install.sh
+```
+
+One-line install (downloads the current `main` branch, then installs):
+
+```
+curl -fsSL https://raw.githubusercontent.com/jameslapc/suncomm-control-center/main/install.sh | bash
+```
+
+- Linux copies the app to `~/.local/share/suncomm-control-center`, adds **Suncomm Control Center** to the applications menu, and installs the `suncomm-control-center` command in `~/.local/bin`.
+- macOS copies the app to `~/Library/Application Support/SuncommControlCenter` and adds a clickable **Suncomm Control Center.app** in `~/Applications`.
+
+If the Linux desktop window toolkit is missing, the installer still finishes and the app opens in your browser. Distro packages that enable the native window:
+
+- Debian / Ubuntu: `python3-gi` `gir1.2-webkit2-4.1` `gir1.2-gtk-3.0`
+- Fedora: `python3-gobject` `gtk3` `webkit2gtk4.1`
+- Arch Linux: `python-gobject` `webkit2gtk-4.1` `gtk3`
+
+**Windows**
+
+```
+git clone https://github.com/jameslapc/suncomm-control-center.git
+cd suncomm-control-center
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Add a Desktop shortcut with `-Desktop`. If Python is missing, install it from [python.org](https://www.python.org/downloads/) or with `winget install Python.Python.3.12`.
+
+The Windows installer copies the app to `%LOCALAPPDATA%\SuncommControlCenter` and uses `pythonw.exe` so no console window flashes open.
+
+**Uninstall**
+
+```
+# Linux / macOS — keeps ~/.config/suncomm-ui
+./uninstall.sh
+# also delete saved settings
+./uninstall.sh --purge-config
+
+# Windows — keeps saved settings
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+powershell -ExecutionPolicy Bypass -File .\uninstall.ps1 -PurgeConfig
+```
+
+`./install-desktop.sh` and `./uninstall-desktop.sh` still work; they call the scripts above. `./uninstall-desktop.sh --all` is the same as `--purge-config`.
+
+### 3. Run from source (no install)
+
+```
+python3 -m venv .venv
+# Linux / macOS
+.venv/bin/pip install -r requirements-desktop.txt
+.venv/bin/python desktop_app.py --demo
+
+# Windows
+.\.venv\Scripts\pip install -r requirements-desktop.txt
+.\.venv\Scripts\python desktop_app.py --demo
+```
+
+Or, after the virtual environment exists:
+
+    ./SuncommControlCenter --demo
 
 The desktop window opens no local port.
 
@@ -74,6 +141,8 @@ To look around with example data and no router, run:
 
     ./SuncommControlCenter --demo
 
+After an install you can also run `suncomm-control-center --demo`.
+
 Demo mode always shows a **DEMO MODE** label at the top.
 
 ### Browser mode (optional)
@@ -81,15 +150,9 @@ Demo mode always shows a **DEMO MODE** label at the top.
 If the desktop window toolkit is missing, you can still use the app in a browser on the same computer:
 
     ./run.sh --browser --demo
+    suncomm-control-center --browser --demo --port 8790
 
 Browser mode listens only on 127.0.0.1 (port 8790 by default).
-
-## Remove
-
-    ./uninstall-desktop.sh        # removes the menu entry, keeps your settings
-    ./uninstall-desktop.sh --all  # also deletes ~/.config/suncomm-ui
-
-Then delete the app folder.
 
 ## Credits
 

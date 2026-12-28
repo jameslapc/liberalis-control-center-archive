@@ -3,7 +3,9 @@ __pycache__/
 *.pyo
 *.pyd
 desktop-venv/
+.venv/
 dist/
+build/
 *.db
 config.json
-.pytest_cache/
+.pytest_cache__/

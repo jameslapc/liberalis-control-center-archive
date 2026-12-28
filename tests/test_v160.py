@@ -279,9 +279,15 @@ class TestDiagnosticRedaction(Base):
 class TestEditionHygiene(unittest.TestCase):
     TEXT = (".py", ".js", ".css", ".html", ".json", ".md", ".sh", ".svg", ".txt", "")
 
+    SKIP_PARTS = {".git", "__pycache__", ".pytest_cache", ".venv", "desktop-venv", "dist", "build"}
+
     def files(self):
         for p in ROOT.rglob("*"):
-            if p.is_file() and "__pycache__" not in p.parts and ".pytest_cache" not in p.parts and p.suffix.lower() in self.TEXT:
+            if not p.is_file():
+                continue
+            if self.SKIP_PARTS.intersection(p.parts):
+                continue
+            if p.suffix.lower() in self.TEXT:
                 yield p
 
     def test_no_specific_downstream_router_mentions_anywhere(self):
@@ -300,7 +306,8 @@ class TestEditionHygiene(unittest.TestCase):
         branding = json.loads((ROOT / "branding.json").read_text(encoding="utf-8"))
         if branding.get("theme") != "plain":
             self.skipTest("branded edition")
-        pat = re.compile(r"lib" + "eralis|\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|fed" + "ora|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
+        # Distro names such as Fedora are allowed: install hints name supported systems.
+        pat = re.compile(r"lib" + "eralis|\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
         for p in self.files():
             m = pat.search(p.read_text(encoding="utf-8", errors="ignore"))
             self.assertIsNone(m, f"{p.relative_to(ROOT)}: {m.group(0) if m else ''}")

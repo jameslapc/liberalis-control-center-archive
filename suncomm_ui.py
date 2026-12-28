@@ -63,7 +63,19 @@ def _watchdog_wants_enable(body: Any) -> bool:
 DEFAULT_PORT = 8790
 DEFAULT_HOST = "192.168.88.1"
 ZERO_SID = "00000000000000000000000000000000"
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+def resource_root() -> Path:
+    """Return the folder that holds static/ and branding.json.
+
+    Source checkouts use the directory next to this file. PyInstaller builds
+    set sys._MEIPASS to the unpacked bundle folder, so frozen apps look there.
+    """
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root:
+        return Path(frozen_root)
+    return Path(__file__).resolve().parent
+
+
+STATIC_DIR = resource_root() / "static"
 CONFIG_DIR = Path.home() / ".config" / "suncomm-ui"
 CONFIG_PATH = CONFIG_DIR / "config.json"
 

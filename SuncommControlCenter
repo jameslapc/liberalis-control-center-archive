@@ -2,20 +2,64 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Starts Suncomm Control Center in its own desktop window (no local port).
-# Usage: ./SuncommControlCenter          normal start
-#        ./SuncommControlCenter --demo   start in demo mode
+# Usage: ./SuncommControlCenter                 normal start
+#        ./SuncommControlCenter --demo          start in demo mode
+#        ./SuncommControlCenter --browser       browser mode on this computer
+#        ./SuncommControlCenter --browser --port 8799
 set -euo pipefail
-HERE="$(dirname "$(readlink -f "$0")")"
+
+script_dir() {
+  local src=$1
+  local dir
+  while [ -L "$src" ]; do
+    dir=$(cd -P "$(dirname "$src")" && pwd)
+    src=$(readlink "$src")
+    case "$src" in
+      /*) ;;
+      *) src="$dir/$src" ;;
+    esac
+  done
+  cd -P "$(dirname "$src")" && pwd
+}
+
+HERE="$(script_dir "$0")"
 if [ -x "$HERE/SuncommControlCenter.bin" ]; then
   exec "$HERE/SuncommControlCenter.bin" "$@"
 fi
 if [ -x "$HERE/dist/SuncommControlCenter/SuncommControlCenter" ]; then
   exec "$HERE/dist/SuncommControlCenter/SuncommControlCenter" "$@"
 fi
+if [ -x "$HERE/dist/SuncommControlCenter" ] && [ ! -d "$HERE/dist/SuncommControlCenter" ]; then
+  exec "$HERE/dist/SuncommControlCenter" "$@"
+fi
+
 PY=python3
+[ -x "$HERE/.venv/bin/python" ] && PY="$HERE/.venv/bin/python"
 [ -x "$HERE/desktop-venv/bin/python" ] && PY="$HERE/desktop-venv/bin/python"
-if ! command -v "$PY" >/dev/null 2>&1; then
+if ! command -v "$PY" >/dev/null 2>&1 && [ ! -x "$PY" ]; then
   echo "Python 3 is required but was not found." >&2
   exit 1
 fi
-exec "$PY" "$HERE/desktop_app.py" "$@"
+
+BROWSER=0
+PORT_SET=0
+ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --browser) BROWSER=1 ;;
+    --port|--port=*) PORT_SET=1; ARGS+=("$arg") ;;
+    *) ARGS+=("$arg") ;;
+  esac
+done
+
+if [ "$BROWSER" -eq 1 ] || [ "$PORT_SET" -eq 1 ]; then
+  exec "$PY" "$HERE/suncomm_ui.py" --open "${ARGS[@]+"${ARGS[@]}"}"
+fi
+
+if "$PY" "$HERE/desktop_app.py" --check >/dev/null 2>&1; then
+  exec "$PY" "$HERE/desktop_app.py" "${ARGS[@]+"${ARGS[@]}"}"
+fi
+
+echo "Desktop window toolkit not found; opening browser mode on http://127.0.0.1:8790" >&2
+# Keep --demo if it was passed. Default browser port is 8790.
+exec "$PY" "$HERE/suncomm_ui.py" --open --port 8790 "${ARGS[@]+"${ARGS[@]}"}"

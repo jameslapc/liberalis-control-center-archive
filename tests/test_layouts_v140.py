@@ -154,7 +154,7 @@ class TestVersionAndWording(unittest.TestCase):
         bad = re.compile("rap" + "ture|" + "be" + "98|gt-" + "be", re.I)
         hits = []
         for p in ROOT.rglob("*"):
-            if not p.is_file() or "__pycache__" in p.parts or p.suffix.lower() in (".ttf", ".png", ".zip", ".pyc"):
+            if not p.is_file() or "__pycache__" in p.parts or ".git" in p.parts or p.suffix.lower() in (".ttf", ".png", ".zip", ".pyc"):
                 continue
             try:
                 text = p.read_text(encoding="utf-8")

@@ -29,6 +29,10 @@ if str(HERE) not in sys.path:
 
 import suncomm_ui as ui  # noqa: E402
 
+# Keep the desktop window and the local server looking in the same place,
+# including when PyInstaller unpacks the bundle into sys._MEIPASS.
+HERE = ui.resource_root()
+
 APP_NAME = "Suncomm Control Center"
 
 # Downloads the pages may ask for. Nothing else can be saved through the bridge.
