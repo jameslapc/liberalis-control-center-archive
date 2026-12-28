@@ -145,6 +145,13 @@ This is an independent project. It is not affiliated with or endorsed by Suncomm
 - **Tailscale:** advertised subnets are limited to RFC1918 private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16); Tailscale's own 100.64.0.0/10 range is rejected. The temporary auth-key file is also removed if the session is hung up or interrupted.
 - **License headers:** SPDX and copyright lines added to the remaining source files and the generated Merlin script; the #! line stays first in every executable script.
 
+## New in v1.6.3
+
+- **Direct tab links:** opening a saved non-Classic layout at a tab such as `/#network` stays on that tab instead of being replaced by Overview.
+- **Slow tab switches:** a late reply from the previous tab no longer draws over the tab now on screen. Button actions that finish after you leave a tab also skip redrawing that old page.
+- **Unknown passthrough on Network:** if this connection mode cannot read the passthrough state, the Network banner says it could not tell, instead of showing Off.
+- **Diagnostic export:** the preview now reminds you to check it before you post it.
+
 ## License
 
 `SPDX-License-Identifier: GPL-3.0-or-later`

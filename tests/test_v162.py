@@ -325,7 +325,7 @@ class TestShouldFix6And7Tailscale(unittest.TestCase):
 
 class TestReadmeAndVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.2")
+        self.assertEqual(ui.APP_VERSION, "1.6.3")
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
