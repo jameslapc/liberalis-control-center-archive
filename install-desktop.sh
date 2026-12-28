@@ -5,6 +5,10 @@
 # No administrator rights needed. Settings stay in ~/.config/suncomm-ui.
 set -euo pipefail
 APP_DIR="$(dirname "$(readlink -f "$0")")"
+if [ ! -f "$APP_DIR/CHANGELOG.md" ]; then
+  echo "CHANGELOG.md is missing from this app folder." >&2
+  exit 1
+fi
 DEST="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
 BIN_DIR="$HOME/.local/bin"

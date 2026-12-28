@@ -41,6 +41,7 @@
   <symbol id="i-tailscale" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="6" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="12" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6.5v5.5c0 4.8 3.4 8.6 8 10 4.6-1.4 8-5.2 8-10V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-update" viewBox="0 0 24 24"><path d="M12 4v4"/><path d="M8.5 6.2A7 7 0 1 0 19 12"/><path d="M16 4h4v4"/><path d="M12 11v3.5l2 1.2"/></symbol>
 </svg>
 
 <div class="app">
@@ -91,12 +92,14 @@
       </div>
     </header>
     <div class="layout-strip" id="layoutStrip" hidden></div>
+    <div id="updateBanner" class="update-banner" hidden role="status" aria-live="polite"></div>
     <main id="content" tabindex="-1"></main>
     <footer class="page-foot" id="legalLine">For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel.</footer>
   </div>
 </div>
 
 <div id="modalRoot"></div>
+<div id="whatsNewRoot"></div>
 <div id="toasts" aria-live="polite"></div>
 <script src="app.js"></script>
 <script src="layouts.js"></script>
