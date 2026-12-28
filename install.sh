@@ -6,22 +6,27 @@
 #
 # From a clone or unzipped folder:
 #   ./install.sh
-# One-line install:
-#   curl -fsSL https://raw.githubusercontent.com/jameslapc/suncomm-control-center/main/install.sh | bash
+# One-line install (latest GitHub Release, checksum-verified):
+#   curl -fsSL https://github.com/jameslapc/suncomm-control-center/releases/latest/download/install.sh | bash
 set -euo pipefail
 
 APP_NAME="Suncomm Control Center"
 APP_ID="suncomm-control-center"
-REPO_URL="https://github.com/jameslapc/suncomm-control-center.git"
-TARBALL_URL="https://github.com/jameslapc/suncomm-control-center/archive/refs/heads/main.tar.gz"
+MARKER_NAME=".suncomm-control-center-install"
+RELEASE_BASE="https://github.com/jameslapc/suncomm-control-center/releases/latest/download"
 MIN_PY_MAJOR=3
 MIN_PY_MINOR=10
 
 DOWNLOAD_TMP=""
+STAGE_DIR=""
+BACKUP_DIR=""
 
 cleanup() {
   if [ -n "${DOWNLOAD_TMP}" ] && [ -d "${DOWNLOAD_TMP}" ]; then
     rm -rf "${DOWNLOAD_TMP}"
+  fi
+  if [ -n "${STAGE_DIR}" ] && [ -d "${STAGE_DIR}" ]; then
+    rm -rf "${STAGE_DIR}"
   fi
 }
 trap cleanup EXIT
@@ -71,6 +76,127 @@ install_dir() {
     Darwin) macos_install_dir ;;
     *) linux_install_dir ;;
   esac
+}
+
+canon_path() {
+  local p=$1
+  if [ -d "$p" ]; then
+    (cd -P "$p" && pwd)
+    return 0
+  fi
+  local dir base
+  dir=$(dirname "$p")
+  base=$(basename "$p")
+  if [ -d "$dir" ]; then
+    echo "$(cd -P "$dir" && pwd)/$base"
+  else
+    echo "$p"
+  fi
+}
+
+paths_overlap() {
+  local a b
+  a=$(canon_path "$1")
+  b=$(canon_path "$2")
+  [ "$a" = "$b" ] && return 0
+  case "$a/" in
+    "$b/"*) return 0 ;;
+  esac
+  case "$b/" in
+    "$a/"*) return 0 ;;
+  esac
+  return 1
+}
+
+dir_is_nonempty() {
+  local d=$1
+  [ -d "$d" ] || return 1
+  [ -n "$(ls -A "$d" 2>/dev/null)" ]
+}
+
+require_marker_or_empty() {
+  local d=$1
+  if dir_is_nonempty "$d" && [ ! -f "$d/$MARKER_NAME" ]; then
+    die "Refusing to replace $d because it is not a Suncomm Control Center install
+(missing $MARKER_NAME). Move that folder aside and run the installer again."
+  fi
+}
+
+sha256_file() {
+  local f=$1
+  if need_cmd sha256sum; then
+    sha256sum "$f" | awk '{print $1}'
+  elif need_cmd shasum; then
+    shasum -a 256 "$f" | awk '{print $1}'
+  else
+    die "Need sha256sum or shasum to verify the download."
+  fi
+}
+
+download_file() {
+  local url=$1
+  local dest=$2
+  if need_cmd curl; then
+    curl -fsSL "$url" -o "$dest"
+  elif need_cmd wget; then
+    wget -qO "$dest" "$url"
+  else
+    die "Need curl or wget to download the app, or run ./install.sh from a cloned folder."
+  fi
+}
+
+read_app_version() {
+  local root=$1
+  if [ -f "$root/suncomm_ui.py" ]; then
+    python3 -c 'import re,sys; t=open(sys.argv[1],encoding="utf-8").read(); m=re.search(r"^APP_VERSION = \"([^\"]+)\"", t, re.M); print(m.group(1) if m else "")' "$root/suncomm_ui.py"
+  elif [ -f "$root/$MARKER_NAME" ]; then
+    awk -F= '/^version=/{print $2}' "$root/$MARKER_NAME"
+  else
+    echo ""
+  fi
+}
+
+copy_notices() {
+  local dest=$1
+  local src=$2
+  local name
+  for name in LICENSE THIRD_PARTY_NOTICES.txt README.txt README.md; do
+    if [ -f "$src/$name" ]; then
+      cp "$src/$name" "$dest/$name"
+    fi
+  done
+  if [ -f "$src/OFL.txt" ]; then
+    cp "$src/OFL.txt" "$dest/OFL.txt"
+  elif [ -f "$src/static/fonts/OFL.txt" ]; then
+    cp "$src/static/fonts/OFL.txt" "$dest/OFL.txt"
+  fi
+  mkdir -p "$dest/static/brand"
+  if [ -f "$src/static/brand/router-icon.svg" ]; then
+    cp "$src/static/brand/router-icon.svg" "$dest/static/brand/router-icon.svg"
+  elif [ -f "$src/router-icon.svg" ]; then
+    cp "$src/router-icon.svg" "$dest/static/brand/router-icon.svg"
+  fi
+}
+
+write_marker() {
+  local dest=$1
+  local version
+  version=$(read_app_version "$dest")
+  cat > "$dest/$MARKER_NAME" <<EOF
+suncomm-control-center
+version=${version}
+EOF
+}
+
+verify_staged() {
+  local dest=$1
+  [ -f "$dest/$MARKER_NAME" ] || die "Staged install is missing the marker file."
+  if [ -x "$dest/SuncommControlCenter.bin" ] || [ -f "$dest/suncomm_ui.py" ]; then
+    :
+  else
+    die "Staged install is incomplete."
+  fi
+  [ -f "$dest/LICENSE" ] || die "Staged install is missing LICENSE."
 }
 
 refuse_root() {
@@ -155,26 +281,52 @@ is_frozen_binary() {
 
 download_source() {
   DOWNLOAD_TMP=$(mktemp -d "${TMPDIR:-/tmp}/suncomm-install.XXXXXX")
-  info "Downloading Suncomm Control Center..."
-  if need_cmd curl; then
-    curl -fsSL "$TARBALL_URL" | tar -xz -C "$DOWNLOAD_TMP" || die "Could not download the app from GitHub.
-If the repository is private, clone it first and run ./install.sh from that folder."
-  elif need_cmd wget; then
-    wget -qO- "$TARBALL_URL" | tar -xz -C "$DOWNLOAD_TMP" || die "Could not download the app from GitHub.
-If the repository is private, clone it first and run ./install.sh from that folder."
-  else
-    die "Need curl or wget to download the app, or run ./install.sh from a cloned folder."
+  info "Downloading the latest Suncomm Control Center release..."
+  local archive_name
+  case "$(os_name)" in
+    Darwin) archive_name="SuncommControlCenter-macos-arm64.zip" ;;
+    *) archive_name="SuncommControlCenter-linux-x64.tar.gz" ;;
+  esac
+  local sums="$DOWNLOAD_TMP/SHA256SUMS.txt"
+  local archive="$DOWNLOAD_TMP/$archive_name"
+  download_file "$RELEASE_BASE/SHA256SUMS.txt" "$sums" || die "Could not download SHA256SUMS.txt from the latest GitHub Release.
+Clone the repository and run ./install.sh from that folder if no release is published yet."
+  download_file "$RELEASE_BASE/$archive_name" "$archive" || die "Could not download $archive_name from the latest GitHub Release.
+Clone the repository and run ./install.sh from that folder if no release is published yet."
+  local expected actual
+  expected=$(awk -v f="$archive_name" '$2==f || $2=="*"f {print $1}' "$sums" | head -n 1)
+  [ -n "$expected" ] || die "SHA256SUMS.txt does not list $archive_name."
+  actual=$(sha256_file "$archive")
+  if [ "$expected" != "$actual" ]; then
+    die "Checksum mismatch for $archive_name. The download was not installed."
   fi
+  info "Checksum verified for $archive_name."
+  case "$archive_name" in
+    *.tar.gz) tar -xz -C "$DOWNLOAD_TMP" -f "$archive" ;;
+    *.zip)
+      need_cmd unzip || die "Need unzip to extract the macOS release archive."
+      unzip -q "$archive" -d "$DOWNLOAD_TMP"
+      ;;
+  esac
   local found=""
   local candidate
   while IFS= read -r candidate; do
     found=$candidate
     break
   done <<EOF
-$(find "$DOWNLOAD_TMP" -maxdepth 3 -name suncomm_ui.py -print)
+$(find "$DOWNLOAD_TMP" -maxdepth 4 \( -name suncomm_ui.py -o -name SuncommControlCenter -o -name 'Suncomm Control Center.app' \) -print)
 EOF
   [ -n "$found" ] || die "The downloaded archive did not contain the app files."
-  SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
+  if [ -d "$found" ]; then
+    SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
+  else
+    SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
+  fi
+  if is_source_tree "$SOURCE_DIR"; then
+    INSTALL_MODE=source
+  else
+    INSTALL_MODE=binary
+  fi
 }
 
 resolve_source() {
@@ -195,7 +347,6 @@ resolve_source() {
     fi
   fi
   download_source
-  INSTALL_MODE=source
 }
 
 copy_source_files() {
@@ -206,7 +357,8 @@ copy_source_files() {
   for name in \
     suncomm_ui.py desktop_app.py keepreach.py v15_features.py \
     tailscale_manager.py wgconf.py branding.json requirements-desktop.txt \
-    run.sh SuncommControlCenter LICENSE README.md uninstall.sh
+    run.sh SuncommControlCenter LICENSE README.md README.txt uninstall.sh install.sh \
+    THIRD_PARTY_NOTICES.txt OFL.txt
   do
     if [ -f "$src/$name" ]; then
       cp "$src/$name" "$dest/$name"
@@ -214,9 +366,13 @@ copy_source_files() {
   done
   rm -rf "$dest/static"
   cp -R "$src/static" "$dest/static"
+  copy_notices "$dest" "$src"
   chmod +x "$dest/run.sh" "$dest/SuncommControlCenter" "$dest/desktop_app.py" "$dest/suncomm_ui.py" 2>/dev/null || true
   if [ -f "$dest/uninstall.sh" ]; then
     chmod +x "$dest/uninstall.sh"
+  fi
+  if [ -f "$dest/install.sh" ]; then
+    chmod +x "$dest/install.sh"
   fi
 }
 
@@ -237,20 +393,41 @@ copy_binary_files() {
     cp "$src/uninstall.sh" "$dest/uninstall.sh"
     chmod +x "$dest/uninstall.sh"
   fi
+  if [ -f "$src/install.sh" ]; then
+    cp "$src/install.sh" "$dest/install.sh"
+    chmod +x "$dest/install.sh"
+  fi
+  copy_notices "$dest" "$src"
 }
 
-prepare_install_dir() {
+make_stage_dir() {
   local dest=$1
-  local venv_backup=""
-  if [ -d "$dest/.venv" ]; then
-    venv_backup=$(mktemp -d "${TMPDIR:-/tmp}/suncomm-venv.XXXXXX")
-    mv "$dest/.venv" "$venv_backup/.venv"
+  local parent
+  parent=$(dirname "$dest")
+  mkdir -p "$parent"
+  STAGE_DIR=$(mktemp -d "$parent/.suncomm-control-center.stage.XXXXXX")
+}
+
+atomic_swap() {
+  local dest=$1
+  local parent
+  parent=$(dirname "$dest")
+  BACKUP_DIR=""
+  if [ -e "$dest" ]; then
+    BACKUP_DIR="$parent/.suncomm-control-center.backup.$$"
+    mv "$dest" "$BACKUP_DIR" || die "Could not move the existing install aside. The previous install was left unchanged."
   fi
-  rm -rf "$dest"
-  mkdir -p "$dest"
-  if [ -n "$venv_backup" ]; then
-    mv "$venv_backup/.venv" "$dest/.venv"
-    rm -rf "$venv_backup"
+  if mv "$STAGE_DIR" "$dest"; then
+    STAGE_DIR=""
+    if [ -n "$BACKUP_DIR" ]; then
+      rm -rf "$BACKUP_DIR"
+      BACKUP_DIR=""
+    fi
+  else
+    if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+      mv "$BACKUP_DIR" "$dest" || true
+    fi
+    die "Could not move the new install into place. The previous install was restored."
   fi
 }
 
@@ -368,7 +545,7 @@ install_linux_desktop() {
 Type=Application
 Name=Suncomm Control Center
 Comment=Signal, aiming, bands, devices, SIM and passthrough for the Suncomm O8 Ultra
-Exec=$dest/SuncommControlCenter
+Exec="$dest/SuncommControlCenter"
 Icon=${icon_line#Icon=}
 Terminal=false
 Categories=Network;
@@ -390,8 +567,11 @@ DESK
 install_macos_app() {
   local dest=$1
   local app="$HOME/Applications/Suncomm Control Center.app"
+  local version
+  version=$(read_app_version "$dest")
+  [ -n "$version" ] || version="0"
   mkdir -p "$HOME/Applications" "$app/Contents/MacOS" "$app/Contents/Resources"
-  cat > "$app/Contents/Info.plist" <<'PLIST'
+  cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -403,9 +583,9 @@ install_macos_app() {
   <key>CFBundleIdentifier</key>
   <string>local.suncomm.controlcenter</string>
   <key>CFBundleVersion</key>
-  <string>1.6.2</string>
+  <string>$version</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.6.2</string>
+  <string>$version</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
@@ -472,31 +652,49 @@ main() {
   local dest
   dest=$(install_dir)
 
+  if [ -n "${SOURCE_DIR}" ] && paths_overlap "$SOURCE_DIR" "$dest"; then
+    die "Refusing to install because the source folder and the install folder overlap:
+  source:  $(canon_path "$SOURCE_DIR")
+  install: $(canon_path "$dest")
+Run the installer from a clone or extracted folder outside the install directory."
+  fi
+  require_marker_or_empty "$dest"
+
   info "Installing ${APP_NAME}..."
   info "Install folder: $dest"
+
+  make_stage_dir "$dest"
+  if [ -d "$dest/.venv" ]; then
+    cp -R "$dest/.venv" "$STAGE_DIR/.venv"
+  fi
 
   if [ "$INSTALL_MODE" = "source" ]; then
     local py
     py=$(find_python) || { python_hint >&2; die "Python 3.10+ was not found."; }
     info "Using $($py -c 'import sys; print(sys.executable + " (" + sys.version.split()[0] + ")")')"
-    prepare_install_dir "$dest"
-    copy_source_files "$dest" "$SOURCE_DIR"
-    setup_venv "$dest" "$py"
-    write_linux_launcher "$dest"
-    if ! gui_available "$dest"; then
+    copy_source_files "$STAGE_DIR" "$SOURCE_DIR"
+    setup_venv "$STAGE_DIR" "$py"
+    write_linux_launcher "$STAGE_DIR"
+    if ! gui_available "$STAGE_DIR"; then
       echo
       gui_hint
       echo
     fi
   else
-    prepare_install_dir "$dest"
-    copy_binary_files "$dest" "$SOURCE_DIR"
+    copy_binary_files "$STAGE_DIR" "$SOURCE_DIR"
     # Keep a small wrapper so --browser / --demo / --port still work.
     if [ -f "$SOURCE_DIR/suncomm_ui.py" ]; then
-      copy_source_files "$dest" "$SOURCE_DIR"
+      copy_source_files "$STAGE_DIR" "$SOURCE_DIR"
     fi
-    write_linux_launcher "$dest"
+    write_linux_launcher "$STAGE_DIR"
   fi
+
+  write_marker "$STAGE_DIR"
+  if [ "${SUNCOMM_INSTALL_TEST_FAIL:-}" = "stage" ]; then
+    die "Simulated staging failure"
+  fi
+  verify_staged "$STAGE_DIR"
+  atomic_swap "$dest"
 
   # Never create or rewrite the user's router settings.
   if [ "$(os_name)" = "Darwin" ]; then

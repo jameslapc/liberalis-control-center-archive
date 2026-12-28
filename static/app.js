@@ -1080,7 +1080,7 @@
             '<div class="card" id="watchdogCard">' +
               '<div class="card-head">' +
                 '<div><div class="card-title"><svg><use href="#i-bolt"/></svg>Connectivity Watchdog / Auto-Heal</div>' +
-                '<div class="card-sub">Preview — Disabled in v1.6.2 (background loop coming in v1.7). Hard anti-bootloop guardrails enforced server-side.</div></div>' +
+                '<div class="card-sub">Preview — Disabled in this release (background loop coming in a later release). Hard anti-bootloop guardrails enforced server-side.</div></div>' +
                 '<span class="badge warn">PREVIEW (DISABLED)</span>' +
               '</div>' +
               '<div class="wd-guardrails">' +
@@ -1091,7 +1091,7 @@
                 '<span>Failure Streak: <strong class="mono">' + esc(wd.failure_streak ?? 0) + '/' + esc(wd.consecutive_failures ?? 3) + '</strong></span>' +
               '</div>' +
               '<div class="grid grid-2">' +
-                '<label class="field">Watchdog State<select id="wdEn" disabled title="Disabled in v1.6.2 — background loop coming in v1.7"><option value="0" selected>Disabled (Preview — v1.7)</option></select></label>' +
+                '<label class="field">Watchdog State<select id="wdEn" disabled title="Disabled in this release — background loop coming in a later release"><option value="0" selected>Disabled (Preview — later release)</option></select></label>' +
                 '<label class="field">Recovery Action<select id="wdAct"><option value="log_only"' + (wdAct === "log_only" ? " selected" : "") + '>Log Only (Safe Default)</option><option value="radio_reset"' + (wdAct === "radio_reset" ? " selected" : "") + '>Radio Reset (AT+CFUN=0/1)</option></select></label>' +
                 '<label class="field">Ping Targets<input type="text" id="wdTargets" class="mono" value="' + esc(wdTargets) + '"></label>' +
                 '<label class="field">Check Interval (sec)<input type="number" id="wdInterval" min="15" max="3600" value="' + esc(wd.check_interval_sec ?? 60) + '"></label>' +
@@ -1794,7 +1794,7 @@
     if (!plan.available) {
       return '<div class="callout"><span class="badge bad">Disabled</span> ' + esc(plan.reason || 'Layout not recognised.') + '</div>';
     }
-    return '<div class="callout small"><strong>Hidden in v1.6.2:</strong> Automated Suncomm-side (Case B) address changes are disabled in this release while the downstream-router (Case A) guides above remain active. If you previously applied Case B, you can still run surgical Undo below.</div><div class="row"><button class="btn" id="keepCbUndo">Undo Previous Case B</button></div><div id="keepCbPlan"></div>';
+    return '<div class="callout small"><strong>Hidden in this release:</strong> Automated Suncomm-side (Case B) address changes are disabled in this release while the downstream-router (Case A) guides above remain active. If you previously applied Case B, you can still run surgical Undo below.</div><div class="row"><button class="btn" id="keepCbUndo">Undo Previous Case B</button></div><div id="keepCbPlan"></div>';
   }
 
   function bindCaseB() {

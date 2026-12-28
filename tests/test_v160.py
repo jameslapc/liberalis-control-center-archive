@@ -432,7 +432,7 @@ class TestDynamicSuncommIp(Base):
         # v1.6.2: automated Case B preview is refused server-side.
         prev = self.post("/api/keep/caseb/preview", {})
         self.assertEqual(prev.status, 400)
-        self.assertIn("disabled in v1.6.2", prev.payload["error"])
+        self.assertIn("disabled in this release", prev.payload["error"])
 
     def test_host_via_config_endpoint_and_reset(self):
         self.post("/api/config", {"host": "10.20.30.2"})

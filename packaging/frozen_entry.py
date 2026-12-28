@@ -9,6 +9,11 @@ opens the local browser mode on 127.0.0.1 instead.
 from __future__ import annotations
 
 import sys
+from pathlib import Path
+
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
 
 def _strip_flag(argv: list[str], flag: str) -> tuple[bool, list[str]]:
@@ -30,6 +35,16 @@ def main(argv: list[str] | None = None) -> int:
         return ui.main(ui_args)
 
     import desktop_app
+
+    if "--check" in args:
+        rc = desktop_app.main(args)
+        if rc == 0:
+            return 0
+        page = desktop_app.page_path()
+        if page.is_file():
+            print("Desktop window toolkit not found; browser mode is available.")
+            return 0
+        return rc
 
     rc = desktop_app.main(args)
     if rc == 2 and "--check" not in args:

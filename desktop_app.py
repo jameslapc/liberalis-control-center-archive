@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center desktop window (v1.6.2).
+Suncomm Control Center desktop window.
 
 Opens the app in its own window with pywebview. The pages call Python directly
 through the bridge below (window.pywebview.api), so no local web server and no

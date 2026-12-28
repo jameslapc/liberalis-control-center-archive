@@ -50,19 +50,11 @@ Not yet proven on a real router: turning passthrough on or off from this app, th
 
 Pick the path that matches your computer. None of these steps need administrator rights, and none of them change your saved router settings in `~/.config/suncomm-ui`.
 
-### 1. Pre-built binaries (easiest — no Python required)
+**Windows and macOS support is experimental** until real-hardware testing is done. Linux is the primary tested desktop.
 
-Download the file for your system from [GitHub Releases](https://github.com/jameslapc/suncomm-control-center/releases):
+On Windows, saved settings live under your user profile folder and rely on that folder's permissions. The Unix `0600` file mode is not promised on Windows.
 
-| System | File | What to do |
-| --- | --- | --- |
-| Windows | `SuncommControlCenter-windows-x64.zip` | Unzip, then double-click `SuncommControlCenter.exe`. |
-| macOS (Apple Silicon) | `SuncommControlCenter-macos-arm64.zip` | Unzip, then open **Suncomm Control Center.app**. If macOS blocks it, right-click the app and choose Open. |
-| Linux | `SuncommControlCenter-linux-x64.tar.gz` | Extract, then run `./install.sh` or start `./SuncommControlCenter`. |
-
-Each release also includes `SHA256SUMS.txt` so you can check the download.
-
-### 2. Install scripts (from a clone or zip)
+### 1. Install from a clone (recommended)
 
 You need **Python 3.10 or newer**. The installer creates a private `.venv`, installs the desktop window library, and adds a menu / Start Menu entry. Re-running the installer upgrades in place.
 
@@ -74,21 +66,6 @@ cd suncomm-control-center
 ./install.sh
 ```
 
-One-line install (downloads the current `main` branch, then installs):
-
-```
-curl -fsSL https://raw.githubusercontent.com/jameslapc/suncomm-control-center/main/install.sh | bash
-```
-
-- Linux copies the app to `~/.local/share/suncomm-control-center`, adds **Suncomm Control Center** to the applications menu, and installs the `suncomm-control-center` command in `~/.local/bin`.
-- macOS copies the app to `~/Library/Application Support/SuncommControlCenter` and adds a clickable **Suncomm Control Center.app** in `~/Applications`.
-
-If the Linux desktop window toolkit is missing, the installer still finishes and the app opens in your browser. Distro packages that enable the native window:
-
-- Debian / Ubuntu: `python3-gi` `gir1.2-webkit2-4.1` `gir1.2-gtk-3.0`
-- Fedora: `python3-gobject` `gtk3` `webkit2gtk4.1`
-- Arch Linux: `python-gobject` `webkit2gtk-4.1` `gtk3`
-
 **Windows**
 
 ```
@@ -99,7 +76,33 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 Add a Desktop shortcut with `-Desktop`. If Python is missing, install it from [python.org](https://www.python.org/downloads/) or with `winget install Python.Python.3.12`.
 
-The Windows installer copies the app to `%LOCALAPPDATA%\SuncommControlCenter` and uses `pythonw.exe` so no console window flashes open.
+- Linux copies the app to `~/.local/share/suncomm-control-center`, adds **Suncomm Control Center** to the applications menu, and installs the `suncomm-control-center` command in `~/.local/bin`.
+- macOS copies the app to `~/Library/Application Support/SuncommControlCenter` and adds a clickable **Suncomm Control Center.app** in `~/Applications`.
+- Windows copies the app to `%LOCALAPPDATA%\SuncommControlCenter` and uses `pythonw.exe` so no console window flashes open.
+
+If the Linux desktop window toolkit is missing, the installer still finishes and the app opens in your browser. Distro packages that enable the native window:
+
+- Debian / Ubuntu: `python3-gi` `gir1.2-webkit2-4.1` `gir1.2-gtk-3.0`
+- Fedora: `python3-gobject` `gtk3` `webkit2gtk4.1`
+- Arch Linux: `python-gobject` `webkit2gtk-4.1` `gtk3`
+
+One-line install (downloads the latest GitHub Release archive and checks `SHA256SUMS.txt`):
+
+```
+curl -fsSL https://github.com/jameslapc/suncomm-control-center/releases/latest/download/install.sh | bash
+```
+
+### 2. Pre-built binaries (no Python required)
+
+Download the file for your system from [GitHub Releases](https://github.com/jameslapc/suncomm-control-center/releases):
+
+| System | File | What to do |
+| --- | --- | --- |
+| Windows (experimental) | `SuncommControlCenter-windows-x64.zip` | Unzip, then double-click `SuncommControlCenter.exe`. The `.exe` is unsigned, so SmartScreen will likely warn. |
+| macOS Apple Silicon / arm64 only (experimental) | `SuncommControlCenter-macos-arm64.zip` | Unzip, then open **Suncomm Control Center.app**. On macOS 15+, if the unsigned app is blocked, open **System Settings → Privacy & Security → Open Anyway**. |
+| Linux | `SuncommControlCenter-linux-x64.tar.gz` | Extract, then run `./install.sh` or start `./SuncommControlCenter`. The Linux standalone build tries the desktop window and falls back to browser mode on `http://127.0.0.1:8790` if the WebKit/GTK toolkit is missing. |
+
+Each release also includes `SHA256SUMS.txt`, `LICENSE`, `OFL.txt`, and `THIRD_PARTY_NOTICES.txt`.
 
 **Uninstall**
 

@@ -4,9 +4,12 @@
 from __future__ import annotations
 
 import importlib
+import os
+import shutil
 import stat
 import subprocess
 import sys
+import tempfile as tempfile_mod
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -31,6 +34,9 @@ NEW_TEXT_FILES = [
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     "tests/test_install_packaging.py",
+    "tests/test_cross_platform.py",
+    "THIRD_PARTY_NOTICES.txt",
+    "README.txt",
 ]
 
 SHELL_SCRIPTS = [
@@ -100,6 +106,8 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
             self.assertTrue((ROOT / rel).is_file(), rel)
 
     def test_shell_scripts_pass_bash_n(self):
+        if sys.platform == "win32" and not shutil.which("bash"):
+            return
         for rel in SHELL_SCRIPTS:
             path = ROOT / rel
             self.assertTrue(path.is_file(), rel)
@@ -107,6 +115,8 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, f"{rel}: {proc.stderr}")
 
     def test_install_scripts_are_executable(self):
+        if sys.platform == "win32":
+            return
         for rel in ("install.sh", "uninstall.sh", "install-desktop.sh", "uninstall-desktop.sh"):
             mode = (ROOT / rel).stat().st_mode
             self.assertTrue(mode & stat.S_IXUSR, rel)
@@ -146,7 +156,12 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("3.12", ci)
         self.assertIn("ubuntu-latest", ci)
         self.assertIn("windows-latest", rel)
-        self.assertIn("macos-latest", rel)
+        self.assertIn("macos-14", rel)
+        self.assertIn("windows-latest", ci)
+        self.assertIn("macos-14", ci)
+        self.assertIn("REQUIRE_BROWSER_TESTS", ci)
+        self.assertIn("permissions:", ci)
+        self.assertIn("contents: read", ci)
         self.assertIn("SuncommControlCenter-windows-x64.zip", rel)
         self.assertIn("SuncommControlCenter-linux-x64.tar.gz", rel)
         self.assertIn("SuncommControlCenter-macos-arm64.zip", rel)
@@ -182,6 +197,138 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("install.ps1", md)
         self.assertIn("--demo", md)
         self.assertIn("curl -fsSL", md)
+        self.assertIn("git clone", md)
+        self.assertLess(md.find("git clone"), md.find("Pre-built binaries"))
+        self.assertIn("experimental", md.lower())
+        self.assertIn("Open Anyway", md)
+        self.assertIn("SmartScreen", md)
+        self.assertIn("arm64", md)
+
+
+@unittest.skipIf(sys.platform == "win32", "Unix installer tests")
+class TestUnixInstallerBehavior(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile_mod.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / ".local" / "share"))
+        self.install_dir = self.home / ".local" / "share" / "suncomm-control-center"
+        cfg = self.home / ".config" / "suncomm-ui"
+        cfg.mkdir(parents=True)
+        (cfg / "config.json").write_text('{"keep": true}\n', encoding="utf-8")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_install(self, cwd=None, extra_env=None):
+        env = dict(self.env)
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            ["bash", str(ROOT / "install.sh")],
+            cwd=str(cwd or ROOT),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+
+    def test_refuse_install_from_inside_install_dir(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        marker = self.install_dir / "suncomm_ui.py"
+        before = marker.read_text(encoding="utf-8")
+        nested = subprocess.run(
+            ["bash", str(self.install_dir / "install.sh")],
+            cwd=str(self.install_dir),
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(nested.returncode, 0, nested.stdout + nested.stderr)
+        self.assertTrue(marker.is_file())
+        self.assertEqual(marker.read_text(encoding="utf-8"), before)
+        self.assertTrue((self.home / ".config" / "suncomm-ui" / "config.json").is_file())
+
+    def test_mid_copy_failure_leaves_existing_install(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        stamp = self.install_dir / "suncomm_ui.py"
+        before = stamp.read_bytes()
+        failed = self.run_install(extra_env={"SUNCOMM_INSTALL_TEST_FAIL": "stage"})
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertTrue(stamp.is_file())
+        self.assertEqual(stamp.read_bytes(), before)
+        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+
+    def test_install_reinstall_and_uninstall_keep_or_purge_settings(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+        self.assertTrue((self.home / ".local" / "bin" / "suncomm-control-center").exists())
+        second = self.run_install()
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual(
+            (self.home / ".config" / "suncomm-ui" / "config.json").read_text(encoding="utf-8"),
+            '{"keep": true}\n',
+        )
+        uninstall = subprocess.run(
+            ["bash", str(ROOT / "uninstall.sh")],
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
+        self.assertFalse(self.install_dir.exists())
+        self.assertTrue((self.home / ".config" / "suncomm-ui" / "config.json").is_file())
+        again = self.run_install()
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        purged = subprocess.run(
+            ["bash", str(ROOT / "uninstall.sh"), "--purge-config"],
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(purged.returncode, 0, purged.stdout + purged.stderr)
+        self.assertFalse((self.home / ".config" / "suncomm-ui").exists())
+
+
+class TestArchiveNotices(unittest.TestCase):
+    def test_linux_archive_contains_license_files(self):
+        if sys.platform == "win32" or sys.platform == "darwin":
+            # Still verify the helper list; full tar packaging is exercised on Linux CI.
+            for name in ("LICENSE", "THIRD_PARTY_NOTICES.txt", "README.txt"):
+                self.assertTrue((ROOT / name).is_file(), name)
+            self.assertTrue((ROOT / "static" / "fonts" / "OFL.txt").is_file())
+            return
+        dist = ROOT / "dist"
+        dist.mkdir(exist_ok=True)
+        dummy = dist / "SuncommControlCenter"
+        dummy.write_bytes(b"\x7fELF-dummy")
+        dummy.chmod(0o755)
+        out = Path(tempfile_mod.mkdtemp(prefix="scc-archive-"))
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "packaging" / "build.py"), "--skip-pyinstaller", "--out", str(out)],
+                cwd=str(ROOT),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            archive = out / "SuncommControlCenter-linux-x64.tar.gz"
+            self.assertTrue(archive.is_file())
+            import tarfile
+
+            with tarfile.open(archive, "r:gz") as tf:
+                names = set(tf.getnames())
+            for needed in (
+                "SuncommControlCenter-linux-x64/LICENSE",
+                "SuncommControlCenter-linux-x64/OFL.txt",
+                "SuncommControlCenter-linux-x64/THIRD_PARTY_NOTICES.txt",
+                "SuncommControlCenter-linux-x64/README.txt",
+            ):
+                self.assertIn(needed, names)
+        finally:
+            dummy.unlink(missing_ok=True)
+            shutil.rmtree(out, ignore_errors=True)
 
 
 class TestCliFlags(unittest.TestCase):

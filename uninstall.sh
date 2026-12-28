@@ -45,6 +45,7 @@ macos_install_dir() {
 }
 
 removed=0
+MARKER_NAME=".suncomm-control-center-install"
 
 remove_path() {
   local p=$1
@@ -53,6 +54,18 @@ remove_path() {
     echo "Removed $p"
     removed=1
   fi
+}
+
+remove_install_dir() {
+  local d=$1
+  if [ ! -d "$d" ]; then
+    return 0
+  fi
+  if [ ! -f "$d/$MARKER_NAME" ]; then
+    die "Refusing to delete $d because it is not a Suncomm Control Center install
+(missing $MARKER_NAME)."
+  fi
+  remove_path "$d"
 }
 
 # Linux menu entry, icon, and CLI symlink.
@@ -74,8 +87,8 @@ fi
 remove_path "$HOME/Applications/Suncomm Control Center.app"
 
 # Installed app files and the isolated virtual environment.
-remove_path "$(linux_install_dir)"
-remove_path "$(macos_install_dir)"
+remove_install_dir "$(linux_install_dir)"
+remove_install_dir "$(macos_install_dir)"
 
 if [ "$PURGE" -eq 1 ]; then
   remove_path "$HOME/.config/suncomm-ui"

@@ -29,7 +29,15 @@ $startLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$AppNa
 $deskLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "$AppName.lnk"
 if (Remove-IfPresent $startLnk) { $removed = $true }
 if (Remove-IfPresent $deskLnk) { $removed = $true }
-if (Remove-IfPresent $InstallDir) { $removed = $true }
+if (Test-Path $InstallDir) {
+    $marker = Join-Path $InstallDir ".suncomm-control-center-install"
+    $entries = @(Get-ChildItem -Force $InstallDir -ErrorAction SilentlyContinue)
+    if ($entries.Count -gt 0 -and -not (Test-Path $marker)) {
+        Write-Error "Refusing to delete $InstallDir because it is not a Suncomm Control Center install (missing .suncomm-control-center-install)."
+        exit 1
+    }
+    if (Remove-IfPresent $InstallDir) { $removed = $true }
+}
 
 if ($PurgeConfig) {
     if (Remove-IfPresent $ConfigDir) { $removed = $true }

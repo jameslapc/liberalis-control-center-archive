@@ -3,15 +3,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """PyInstaller spec: bundle static/ and branding.json with the desktop app."""
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(SPECPATH).resolve().parent
 APP_NAME = "SuncommControlCenter"
 MAC_APP_NAME = "Suncomm Control Center"
 
+
+def read_app_version() -> str:
+    text = (ROOT / "suncomm_ui.py").read_text(encoding="utf-8")
+    match = re.search(r'^APP_VERSION = "([^"]+)"', text, re.M)
+    if not match:
+        raise SystemExit("APP_VERSION was not found in suncomm_ui.py")
+    return match.group(1)
+
+
+APP_VERSION = read_app_version()
+
 datas = [
     (str(ROOT / "static"), "static"),
     (str(ROOT / "branding.json"), "."),
+    (str(ROOT / "LICENSE"), "."),
+    (str(ROOT / "static" / "fonts" / "OFL.txt"), "."),
+    (str(ROOT / "THIRD_PARTY_NOTICES.txt"), "."),
+    (str(ROOT / "README.txt"), "."),
 ]
 
 hiddenimports = [
@@ -73,7 +89,8 @@ if sys.platform == "darwin":
         info_plist={
             "CFBundleName": MAC_APP_NAME,
             "CFBundleDisplayName": MAC_APP_NAME,
-            "CFBundleShortVersionString": "1.6.2",
+            "CFBundleShortVersionString": APP_VERSION,
+            "CFBundleVersion": APP_VERSION,
             "NSHighResolutionCapable": True,
         },
     )

@@ -8,4 +8,4 @@ dist/
 build/
 *.db
 config.json
-.pytest_cache__/
+.pytest_cache/

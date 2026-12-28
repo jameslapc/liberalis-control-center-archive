@@ -20,7 +20,15 @@ import urllib.request
 from pathlib import Path
 
 pytest = __import__("pytest")
-sync_api = pytest.importorskip("playwright.sync_api")
+_REQUIRE_BROWSER = os.environ.get("REQUIRE_BROWSER_TESTS") == "1"
+try:
+    from playwright import sync_api
+except Exception as exc:  # pragma: no cover - import path depends on the environment
+    if _REQUIRE_BROWSER:
+        raise RuntimeError(
+            "REQUIRE_BROWSER_TESTS=1 but Playwright/Chromium cannot run: " + str(exc)
+        ) from exc
+    sync_api = pytest.importorskip("playwright.sync_api")
 
 ROOT = Path(__file__).resolve().parent.parent
 VIEWS = ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "tailscale", "console", "connection"]
@@ -59,8 +67,16 @@ class BrowserSmoke(unittest.TestCase):
         cls.pw = sync_api.sync_playwright().start()
         try:
             cls.browser = cls.pw.chromium.launch(headless=True)
-        except Exception:
-            cls.browser = cls.pw.chromium.launch(headless=True, channel="chrome")
+        except Exception as first:
+            try:
+                cls.browser = cls.pw.chromium.launch(headless=True, channel="chrome")
+            except Exception as second:
+                if os.environ.get("REQUIRE_BROWSER_TESTS") == "1":
+                    raise RuntimeError(
+                        "REQUIRE_BROWSER_TESTS=1 but Chromium cannot run: "
+                        + str(first) + " / " + str(second)
+                    ) from second
+                raise
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -250,35 +266,32 @@ class BrowserSmoke(unittest.TestCase):
         self.save_layout("classic")
 
     def test_slow_tab_does_not_overwrite_later_tab(self):
-        delayed = {"done": False}
-
-        def delay_bands(route):
-            time.sleep(1.2)
-            delayed["done"] = True
-            route.continue_()
-
-        self.page.route("**/api/bands", delay_bands)
-        try:
-            self.page.goto(self.base + "/#overview")
-            self.page.wait_for_selector("#nav a[data-view='bands']", state="attached")
-            self.page.wait_for_timeout(600)
-            self.page.click('#nav a[data-view="bands"]')
-            self.page.click('#nav a[data-view="vpn"]')
-            self.page.wait_for_selector("#vpnRefresh", timeout=10000)
-            deadline = time.time() + 6
-            while not delayed["done"] and time.time() < deadline:
-                self.page.wait_for_timeout(100)
-            self.assertTrue(delayed["done"], "delayed /api/bands reply did not finish")
-            self.page.wait_for_timeout(500)
-            title = self.page.evaluate("() => document.querySelector('#viewTitle').textContent")
-            self.assertEqual(title, "VPN (WireGuard)")
-            self.assertTrue(self.page.locator("#nav a[data-view='vpn'].active").count())
-            self.assertGreater(self.page.locator("#vpnRefresh").count(), 0)
-            self.assertEqual(self.page.locator("#btnSaveBands").count(), 0)
-            body = self.page.evaluate("() => document.querySelector('#content').innerText")
-            self.assertNotIn("Network Mode & Band Locking", body)
-        finally:
-            self.page.unroute("**/api/bands")
+        # Delay inside the page. A time.sleep() in a Playwright route handler blocks the
+        # test itself, so both tabs wait and the race never happens.
+        self.page.add_init_script("""
+            const realFetch = window.fetch;
+            window.__bandsDone = false;
+            window.fetch = async (url, opts) => {
+                if (!String(url).includes('/api/bands')) return realFetch(url, opts);
+                await new Promise(r => setTimeout(r, 1500));
+                const res = await realFetch(url, opts);
+                window.__bandsDone = true;
+                return res;
+            };
+        """)
+        self.page.goto(self.base + "/#overview")
+        self.page.wait_for_selector("#nav a[data-view='bands']", state="attached")
+        self.page.wait_for_timeout(600)
+        self.page.click('#nav a[data-view="bands"]')
+        self.page.click('#nav a[data-view="vpn"]')
+        self.page.wait_for_selector("#vpnRefresh", timeout=10000)
+        self.assertFalse(self.page.evaluate("() => window.__bandsDone"), "VPN must load before the slow Bands reply")
+        self.page.wait_for_function("() => window.__bandsDone", timeout=10000)
+        self.page.wait_for_timeout(800)
+        self.assertEqual(self.page.evaluate("() => document.querySelector('#viewTitle').textContent"), "VPN (WireGuard)")
+        self.assertEqual(self.page.locator("#vpnRefresh").count(), 1)
+        self.assertEqual(self.page.locator("#btnSaveBands").count(), 0)
+        self.assertEqual(self.errors, [])
 
     def test_network_unknown_passthrough_verdict(self):
         def patch_network(route):
