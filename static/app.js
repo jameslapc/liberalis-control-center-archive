@@ -45,6 +45,11 @@
   const $ = (sel, root = document) => root.querySelector(sel);
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
+  // Skip a redraw when the user already left this tab (or a later navigation replaced #content).
+  function stillOnView(view, main) {
+    return state.view === view && $("#content") === main;
+  }
+
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   }
@@ -341,8 +346,9 @@
         "5-Second Radio Bounce (CFUN=0/1)",
         "Drops and re-registers the RM551E-GL cellular radio without rebooting OpenWrt (~5-10 seconds).",
         async () => {
+          const main = $("#content");
           toast("Bouncing 5G radio (AT+CFUN=0/1)…");
-          try { await api("/api/action/radio-bounce", { method: "POST", body: "{}" }); toast("Radio bounce complete.", "ok"); renderOverview(); }
+          try { await api("/api/action/radio-bounce", { method: "POST", body: "{}" }); toast("Radio bounce complete.", "ok"); if (stillOnView("overview", main)) renderOverview(); }
           catch (e) { toast(e.message, "bad"); }
         }, false
       );
@@ -787,19 +793,21 @@
           "Lock modem to " + rat + " tower?",
           "RAT: " + rat + " · PCI: " + pci + " · ARFCN: " + arfcn + (band ? " · Band " + band : "") + ". Locking to an unreachable cell can drop cellular service until unlocked.",
           async () => {
+            const main = $("#content");
             try {
               const r = await api("/api/cell-lock", { method: "POST", body: JSON.stringify({ enable: true, rat, arfcn, pci, band, scs }) });
               if (r && r.ok === false) throw new Error(r.error || "Router rejected tower lock.");
-              toast(rat + " tower lock applied.", "ok"); renderBands();
+              toast(rat + " tower lock applied.", "ok"); if (stillOnView("bands", main)) renderBands();
             } catch (e) { toast(e.message, "bad"); }
           }
         );
       };
       $("#btnUnlockCell").onclick = async () => {
+        const main = $("#content");
         try {
           const r = await api("/api/cell-lock", { method: "POST", body: JSON.stringify({ enable: false, rat: "ALL" }) });
           if (r && r.ok === false) throw new Error(r.error || "Router rejected cell unlock.");
-          toast("All 5G NR and LTE cell locks cleared.", "ok"); renderBands();
+          toast("All 5G NR and LTE cell locks cleared.", "ok"); if (stillOnView("bands", main)) renderBands();
         } catch (e) { toast(e.message, "bad"); }
       };
       $$(".lock-row").forEach(btn => {
@@ -814,12 +822,16 @@
         };
       });
       $("#btnScan").onclick = async () => {
+        const main = $("#content");
         $("#btnScan").disabled = true; $("#btnScan").textContent = "Scanning (10-30s)…";
         try {
           const r = await api("/api/cell-scan", { method: "POST", body: "{}" });
           toast("Found " + (r.neighbors || []).length + " neighbor cells.", "ok");
-          renderBands();
-        } catch (e) { toast(e.message, "bad"); $("#btnScan").disabled = false; $("#btnScan").textContent = "Run Neighbor Scan"; }
+          if (stillOnView("bands", main)) renderBands();
+        } catch (e) {
+          toast(e.message, "bad");
+          if (stillOnView("bands", main) && $("#btnScan")) { $("#btnScan").disabled = false; $("#btnScan").textContent = "Run Neighbor Scan"; }
+        }
       };
     } catch (err) {
       main.innerHTML = '<div class="card"><div class="card-title">Error</div><div class="muted">' + esc(err.message) + '</div></div>';
@@ -954,16 +966,19 @@
         };
       });
       $("#btnSaveTtl").onclick = async () => {
-        try { await api("/api/network/ttl", { method: "POST", body: JSON.stringify({ enabled: $("#ttlEn").value === "1", ttl: Number($("#ttlV4").value), ttlv6: Number($("#ttlV6").value) }) }); toast("TTL & Hop Limit saved.", "ok"); renderNetwork(); }
+        const main = $("#content");
+        try { await api("/api/network/ttl", { method: "POST", body: JSON.stringify({ enabled: $("#ttlEn").value === "1", ttl: Number($("#ttlV4").value), ttlv6: Number($("#ttlV6").value) }) }); toast("TTL & Hop Limit saved.", "ok"); if (stillOnView("network", main)) renderNetwork(); }
         catch (e) { toast(e.message, "bad"); }
       };
       $("#btnToggleIppass").onclick = async () => { navigate("passthrough"); return; };
       $("#btnPortLan").onclick = () => confirmModal("Switch 2.5G port to LAN?", "Changing the 2.5G Ethernet port role can interrupt wired access if you are connected through that port.", async () => {
-        try { await api("/api/network/port", { method: "POST", body: JSON.stringify({ role: "LAN" }) }); toast("2.5G port set to LAN.", "ok"); renderNetwork(); }
+        const main = $("#content");
+        try { await api("/api/network/port", { method: "POST", body: JSON.stringify({ role: "LAN" }) }); toast("2.5G port set to LAN.", "ok"); if (stillOnView("network", main)) renderNetwork(); }
         catch (e) { toast(e.message, "bad"); }
       });
       $("#btnPortWan").onclick = () => confirmModal("Switch 2.5G port to WAN?", "Changing the 2.5G Ethernet port role can interrupt wired access if you are connected through that port.", async () => {
-        try { await api("/api/network/port", { method: "POST", body: JSON.stringify({ role: "WAN" }) }); toast("2.5G port set to WAN.", "ok"); renderNetwork(); }
+        const main = $("#content");
+        try { await api("/api/network/port", { method: "POST", body: JSON.stringify({ role: "WAN" }) }); toast("2.5G port set to WAN.", "ok"); if (stillOnView("network", main)) renderNetwork(); }
         catch (e) { toast(e.message, "bad"); }
       });
       $("#btnSaveFan").onclick = async () => {
@@ -972,15 +987,18 @@
       };
       bindApnPresets();
       $("#btnAddApn").onclick = async () => {
-        try { await api("/api/network/apn", { method: "POST", body: JSON.stringify({ action: "add", name: $("#apnName").value, apn: $("#apnVal").value }) }); toast("APN added.", "ok"); renderNetwork(); }
+        const main = $("#content");
+        try { await api("/api/network/apn", { method: "POST", body: JSON.stringify({ action: "add", name: $("#apnName").value, apn: $("#apnVal").value }) }); toast("APN added.", "ok"); if (stillOnView("network", main)) renderNetwork(); }
         catch (e) { toast(e.message, "bad"); }
       };
       $$(".apn-use").forEach(b => b.onclick = () => confirmModal("Activate this APN profile?", "Switching the active APN will reconnect the cellular data session.", async () => {
-        try { await api("/api/network/apn", { method: "POST", body: JSON.stringify({ action: "select", id: b.dataset.id }) }); toast("APN activated.", "ok"); renderNetwork(); }
+        const main = $("#content");
+        try { await api("/api/network/apn", { method: "POST", body: JSON.stringify({ action: "select", id: b.dataset.id }) }); toast("APN activated.", "ok"); if (stillOnView("network", main)) renderNetwork(); }
         catch (e) { toast(e.message, "bad"); }
       }));
       $$(".apn-del").forEach(b => b.onclick = () => confirmModal("Delete this APN profile?", "Remove APN profile #" + b.dataset.id + " from the router?", async () => {
-        try { await api("/api/network/apn", { method: "POST", body: JSON.stringify({ action: "delete", id: b.dataset.id }) }); toast("APN deleted.", "ok"); renderNetwork(); }
+        const main = $("#content");
+        try { await api("/api/network/apn", { method: "POST", body: JSON.stringify({ action: "delete", id: b.dataset.id }) }); toast("APN deleted.", "ok"); if (stillOnView("network", main)) renderNetwork(); }
         catch (e) { toast(e.message, "bad"); }
       }));
       $("#btnRunLat").onclick = async () => {
@@ -1050,6 +1068,7 @@
               '</div>' +
               '<div class="diag-redacted-strip" id="diagRedactedStrip">Auto-Redacted: ' + esc(((diag && diag.redacted_fields) || ["IMEI / IMEISV", "ICCID", "IMSI", "Cell IDs", "MAC Addresses", "Phone / MSISDN", "Public IPv4 & IPv6", "Passwords & Keys", "Tailscale Keys/IPs/MagicDNS"]).join(" · ")) + '</div>' +
               '<pre class="diag-preview" id="diagPreview">' + esc(diagPreviewText) + '</pre>' +
+              '<div class="small muted">Check the preview before you post it.</div>' +
               '<div class="row" style="margin-top:10px">' +
                 '<button class="btn primary" id="btnLoadDiag">Load Redacted Preview</button>' +
                 '<button class="btn" id="btnCopyDiagMd"><svg><use href="#i-copy"/></svg>Copy Markdown</button>' +
@@ -1150,10 +1169,12 @@
       $("#btnSnap").onclick = async () => { try { await window.SCC_API.download("/api/snapshot", "suncomm-snapshot.json"); } catch (e) { toast(e.message, "bad"); } };
       $("#btnReloadSms").onclick = () => renderConsole();
       $$(".sms-del").forEach(b => b.onclick = async () => {
-        try { await api("/api/sms/delete", { method: "POST", body: JSON.stringify({ index: Number(b.dataset.idx) }) }); toast("SMS deleted.", "ok"); renderConsole(); }
+        const main = $("#content");
+        try { await api("/api/sms/delete", { method: "POST", body: JSON.stringify({ index: Number(b.dataset.idx) }) }); toast("SMS deleted.", "ok"); if (stillOnView("console", main)) renderConsole(); }
         catch (e) { toast(e.message, "bad"); }
       });
       $("#btnSaveWd").onclick = async () => {
+        const main = $("#content");
         try {
           await api("/api/watchdog", {
             method: "POST",
@@ -1167,27 +1188,30 @@
             }),
           });
           toast("Watchdog settings saved.", "ok");
-          renderConsole();
+          if (stillOnView("console", main)) renderConsole();
         } catch (e) { toast(e.message, "bad"); }
       };
       const simFail = $("#btnSimFail");
       if (simFail) simFail.onclick = async () => {
+        const main = $("#content");
         try {
           const r = await api("/api/watchdog/simulate", { method: "POST", body: JSON.stringify({ outcome: "fail", count: 1 }) });
           toast(r.event ? r.event.message : "Simulated failure check.", r.triggered ? "warn" : "ok");
-          renderConsole();
+          if (stillOnView("console", main)) renderConsole();
         } catch (e) { toast(e.message, "bad"); }
       };
       const simPass = $("#btnSimPass");
       if (simPass) simPass.onclick = async () => {
+        const main = $("#content");
         try {
           const r = await api("/api/watchdog/simulate", { method: "POST", body: JSON.stringify({ outcome: "pass", count: 1 }) });
           toast(r.event ? r.event.message : "Simulated pass check.", "ok");
-          renderConsole();
+          if (stillOnView("console", main)) renderConsole();
         } catch (e) { toast(e.message, "bad"); }
       };
       $("#btnClearWdLog").onclick = async () => {
-        try { await api("/api/watchdog/clear-log", { method: "POST", body: "{}" }); toast("Watchdog log cleared."); renderConsole(); }
+        const main = $("#content");
+        try { await api("/api/watchdog/clear-log", { method: "POST", body: "{}" }); toast("Watchdog log cleared."); if (stillOnView("console", main)) renderConsole(); }
         catch (e) { toast(e.message, "bad"); }
       };
     } catch (err) {
@@ -1223,6 +1247,7 @@
       '</div></div>';
 
     $("#btnSaveConn").onclick = async () => {
+      const main = $("#content");
       try {
         const body = { mode: $("#cMode").value, host: $("#cHost").value.trim() || "192.168.88.1", port: Number($("#cPort").value) || 80, ssh_user: $("#cSshUser").value.trim() || "root", ssh_key: $("#cSshKey").value.trim() };
         if ($("#cPass").value) body.password = $("#cPass").value;
@@ -1232,7 +1257,7 @@
         // default subnet follow it (unless the Tailscale subnet was edited by hand).
         if (!tsUi.subnetEdited) tsUi.subnet = deriveSuncommAddrs(configuredSuncommHost()).subnet;
         toast("Connection settings saved (0600).", "ok");
-        renderConnection();
+        if (stillOnView("connection", main)) renderConnection();
       } catch (e) { toast(e.message, "bad"); }
     };
     $("#btnTestConn").onclick = async () => {
@@ -1247,10 +1272,11 @@
       }
     };
     $("#btnQuickDemo").onclick = async () => {
+      const main = $("#content");
       await api("/api/config", { method: "POST", body: JSON.stringify({ mode: "demo" }) });
       await refreshStatus();
       toast("Switched to Interactive Demo mode.", "ok");
-      renderConnection();
+      if (stillOnView("connection", main)) renderConnection();
     };
   }
 
@@ -1363,12 +1389,14 @@
       '</div>';
     $("#vpnRefresh").onclick = () => renderVpn();
     $("#vpnOff").onclick = () => confirmModal("Turn VPN off?", "The current VPN settings are saved first (0600) so they can be restored.", async () => {
+      const main = $("#content");
       try { const r = await api("/api/vpn/disable", { method: "POST", body: JSON.stringify({ confirm: true }) }); toast(r.ok ? "VPN turned off." : (r.error || "Failed"), r.ok ? "ok" : "bad"); } catch (e) { toast(e.message, "bad"); }
-      renderVpn();
+      if (stillOnView("vpn", main)) renderVpn();
     });
     $("#vpnRestore").onclick = () => confirmModal("Restore previous VPN settings?", "Writes back the VPN settings saved before the first change made by this app.", async () => {
+      const main = $("#content");
       try { const r = await api("/api/vpn/restore", { method: "POST", body: JSON.stringify({ confirm: true }) }); toast(r.ok ? "Previous VPN settings restored." : (r.error || "Failed"), r.ok ? "ok" : "bad"); } catch (e) { toast(e.message, "bad"); }
-      renderVpn();
+      if (stillOnView("vpn", main)) renderVpn();
     });
     $("#vpnPreviewBtn").onclick = async () => {
       const box = $("#vpnPreviewBox");
@@ -1382,12 +1410,13 @@
         box.innerHTML = vpnPreviewHtml(r.preview) +
           '<div class="row" style="margin-top:12px"><button class="btn sm primary" id="vpnApply">Apply to Router…</button></div>';
         $("#vpnApply").onclick = () => confirmModal("Apply this WireGuard config?", "The current VPN settings are saved first (0600). The router VPN settings will be replaced with this WireGuard configuration.", async () => {
+          const main = $("#content");
           try {
             const res = await api("/api/vpn/apply", { method: "POST", body: JSON.stringify({ token: vpnState.token, confirm: true }) });
             toast(res.ok ? "WireGuard settings applied." : (res.error || "Apply failed"), res.ok ? "ok" : "bad");
           } catch (e) { toast(e.message, "bad"); }
           vpnState.token = null;
-          renderVpn();
+          if (stillOnView("vpn", main)) renderVpn();
         }, true);
       } catch (err) {
         box.innerHTML = '<span class="badge bad">' + esc(err.message) + '</span>';
@@ -1399,14 +1428,16 @@
 
   function showOffDone(r) {
     const box = $("#keepPreflight");
-    if (!box) { renderKeep(); return; }
+    const main = $("#content");
+    if (!box) { if (stillOnView("passthrough", main)) renderKeep(); return; }
     box.innerHTML = '<div class="callout" style="margin-top:10px"><strong>Passthrough is off</strong><div class="small">' + esc(r.off_warning || '') + '</div>' +
       '<div class="small">The SIM was on automatic before passthrough. Restore that saved setting?</div>' +
       '<div class="row"><button class="btn primary" id="keepRestoreSaved">Restore automatic SIM</button><button class="btn" id="keepKeepFixed">Keep fixed slot</button></div></div>';
     $("#keepRestoreSaved").onclick = async () => {
+      const pageMain = $("#content");
       try { const x = await api("/api/sim/restore", { method: "POST", body: JSON.stringify({ confirm: true }) }); toast(x.message, "ok"); }
       catch (e) { toast(e.message, "bad"); }
-      renderKeep();
+      if (stillOnView("passthrough", pageMain)) renderKeep();
     };
     $("#keepKeepFixed").onclick = () => renderKeep();
   }
@@ -1439,13 +1470,14 @@
   function refreshSimHost() {
     if (state.view === 'bands') return renderBands();
     if (state.view === 'passthrough') return renderKeep();
-    return navigate(state.view);
   }
 
   function bindSim() {
     if ($("#keepSimDemo")) {
       $("#keepSimDemo").onchange = async () => {
-        try { await api("/api/sim/demo-setup", { method: "POST", body: JSON.stringify({ sim: $("#keepSimDemo").value }) }); refreshSimHost(); }
+        const main = $("#content");
+        const view = state.view;
+        try { await api("/api/sim/demo-setup", { method: "POST", body: JSON.stringify({ sim: $("#keepSimDemo").value }) }); if (stillOnView(view, main)) refreshSimHost(); }
         catch (e) { toast(e.message, "bad"); }
       };
     }
@@ -1453,17 +1485,21 @@
       try {
         const p = await api("/api/sim/preview", { method: "POST", body: JSON.stringify({ target: $("#simTarget").value }) });
         confirmModal(p.question, (p.warnings || []).join(' ') || 'The change takes effect right away, without a reboot.', async () => {
+          const main = $("#content");
+          const view = state.view;
           try { const r = await api("/api/sim/apply", { method: "POST", body: JSON.stringify({ token: p.token, confirm: true }) }); toast(r.message, "ok"); }
           catch (e) { toast(e.message, "bad"); }
-          refreshSimHost();
+          if (stillOnView(view, main)) refreshSimHost();
         }, (p.warnings || []).length > 0);
       } catch (e) { toast(e.message, "bad"); }
     };
     if ($("#simRestore")) $("#simRestore").onclick = () => {
       confirmModal("Restore the saved automatic SIM setting?", "Uses the values saved before passthrough was turned on.", async () => {
+        const main = $("#content");
+        const view = state.view;
         try { const r = await api("/api/sim/restore", { method: "POST", body: JSON.stringify({ confirm: true }) }); toast(r.message, "ok"); }
         catch (e) { toast(e.message, "bad"); }
-        refreshSimHost();
+        if (stillOnView(view, main)) refreshSimHost();
       }, false);
     };
   }
@@ -1519,7 +1555,8 @@
 
     if ($("#keepScenario")) {
       $("#keepScenario").onchange = async () => {
-        try { await api("/api/keep/demo-scenario", { method: "POST", body: JSON.stringify({ scenario: $("#keepScenario").value }) }); const sc = $("#keepScenario").value; renderKeep().then(() => { const sel = $("#keepScenario"); if (sel) sel.value = sc; }); }
+        const main = $("#content");
+        try { await api("/api/keep/demo-scenario", { method: "POST", body: JSON.stringify({ scenario: $("#keepScenario").value }) }); const sc = $("#keepScenario").value; if (stillOnView("passthrough", main)) renderKeep().then(() => { const sel = $("#keepScenario"); if (sel) sel.value = sc; }); }
         catch (e) { toast(e.message, "bad"); }
       };
     }
@@ -1540,24 +1577,28 @@
         $("#keepAck").onchange = () => { $("#keepConfirm").disabled = !$("#keepAck").checked; };
         $("#keepCancel").onclick = () => { $("#keepPreflight").innerHTML = ""; };
         $("#keepConfirm").onclick = async () => {
+          const main = $("#content");
           try {
             const r = await api("/api/keep/passthrough", { method: "POST", body: JSON.stringify({ token: p.token, confirm: $("#keepAck").checked }) });
             toast(r.message + (r.sim_message ? ' ' + r.sim_message : ''), "ok");
+            if (!stillOnView("passthrough", main)) return;
             if (!enable && r.restore_available) { showOffDone(r); return; }
             renderKeep();
           } catch (e) {
             toast(e.message, "bad");
             if (e.data && e.data.needs_slot_choice) {
+              if (!stillOnView("passthrough", main)) return;
               const box = $("#keepPreflight");
               box.innerHTML += '<div class="callout" id="keepSlotAsk" style="margin-top:8px"><strong>Choose the SIM slot to lock</strong><div class="small">' + esc(e.message) + '</div>' +
                 '<div class="row"><select id="keepSlotChoice"><option value="">Choose…</option><option value="1">Slot 1</option><option value="2">Slot 2</option><option value="3">eSIM (slot 3)</option></select><button class="btn danger" id="keepSlotRetry">Lock this slot and turn passthrough on</button></div></div>';
               $("#keepSlotRetry").onclick = async () => {
+                const pageMain = $("#content");
                 const v = $("#keepSlotChoice").value;
                 if (!v) { toast('Choose a slot first.', 'bad'); return; }
                 try {
                   const np = await api("/api/keep/preflight", { method: "POST", body: JSON.stringify({ enable: true, sim_slot: v }) });
                   const r = await api("/api/keep/passthrough", { method: "POST", body: JSON.stringify({ token: np.token, confirm: true }) });
-                  toast(r.message + (r.sim_message ? ' ' + r.sim_message : ''), "ok"); renderKeep();
+                  toast(r.message + (r.sim_message ? ' ' + r.sim_message : ''), "ok"); if (stillOnView("passthrough", pageMain)) renderKeep();
                 } catch (e2) { toast(e2.message, "bad"); }
               };
             }
@@ -1814,7 +1855,8 @@
       } else if (view === "network") {
         const n = state.network || await api("/api/network");
         const on = n.ip_passthrough && n.ip_passthrough.enabled;
-        if (on) putVerdict(view, verdictHtml("info", "IP passthrough is on", "Your own router gets the internet address directly. To turn passthrough on or off safely, use the Passthrough page."));
+        if (on == null) putVerdict(view, verdictHtml("info", "Could not tell if passthrough is on", "This connection mode cannot read the passthrough state. Use Web API mode to check it."));
+        else if (on) putVerdict(view, verdictHtml("info", "IP passthrough is on", "Your own router gets the internet address directly. To turn passthrough on or off safely, use the Passthrough page."));
         else putVerdict(view, verdictHtml("info", "IP passthrough is off", "The Suncomm is sharing its connection like a normal router. To turn passthrough on safely, use the Passthrough page."));
       } else if (view === "devices") {
         putVerdict(view, verdictHtml("info", "Devices the router can see", "This list is read-only. Nothing here changes the router."));
@@ -1946,7 +1988,8 @@
       '</div>' +
       '</div>';
 
-    const rerender = () => renderTailscale();
+    const pageMain = box;
+    const rerender = () => { if (stillOnView("tailscale", pageMain)) renderTailscale(); };
     $("#tsRefresh").onclick = rerender;
     $("#tsPreflightRun").onclick = async () => { try { await api("/api/tailscale/preflight"); } catch (e) { toast(e.message, "bad"); } rerender(); };
     const remember = () => {
@@ -2040,6 +2083,12 @@
     $("#viewTitle").textContent = VIEWS[view];
     $$("#nav a").forEach(a => a.classList.toggle("active", a.dataset.view === view));
 
+    // Fresh container per navigation: a slow render from the previous tab keeps writing
+    // to its own detached node, never to the page now on screen.
+    const oldMain = $("#content");
+    const main = oldMain.cloneNode(false);
+    oldMain.replaceWith(main);
+
     if (view === "overview") await renderOverview();
     else if (view === "aiming") await renderAiming();
     else if (view === "bands") await renderBands();
@@ -2050,7 +2099,9 @@
     else if (view === "vpn") await renderVpn();
     else if (view === "passthrough") await renderKeep();
     else if (view === "tailscale") await renderTailscale();
+    if ($("#content") !== main) return;  // user already moved to another tab
     await showVerdict(view);
+    if ($("#content") !== main) return;
     // v1.4: let the layout module add its layout-specific panels.
     document.dispatchEvent(new CustomEvent("scc:rendered", { detail: { view: view } }));
     if (state.view === view && state.status && state.status.demo) {
@@ -2095,8 +2146,10 @@
   };
 
   (async () => {
+    const wanted = canonView(location.hash.replace(/^#/, "") || "overview");
+    const initial = VIEWS[wanted] ? wanted : "overview";
+    state.view = initial;  // set before anything async, so a saved layout cannot re-render Overview over it
     await refreshStatus();
-    const initial = canonView(location.hash.replace(/^#/, "") || "overview");
-    navigate(VIEWS[initial] ? initial : "overview");
+    navigate(state.view);
   })();
 })();

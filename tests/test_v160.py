@@ -47,8 +47,8 @@ class Base(unittest.TestCase):
 
 class TestVersionAndPassthroughTab(Base):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.2")
-        self.assertEqual(self.get("/api/status").payload["version"], "1.6.2")
+        self.assertEqual(ui.APP_VERSION, "1.6.3")
+        self.assertEqual(self.get("/api/status").payload["version"], "1.6.3")
 
     def test_unified_passthrough_tab_replaces_keep_nav(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")

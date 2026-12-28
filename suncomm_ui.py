@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center (suncomm-ui v1.6.2)
+Suncomm Control Center (suncomm-ui v1.6.3)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -45,7 +45,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in v1.6.2 (preview only; the background "
                             "monitoring loop ships in v1.7). Other preview settings can still be saved with enabled: false.")
