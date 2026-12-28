@@ -49,6 +49,20 @@ def page_path() -> Path:
     return resource_dir() / "static" / "index.html"
 
 
+def desktop_page_html(app: "ui.SuncommApp") -> str:
+    """Return index.html with saved theme colors injected so the first paint is not the default palette."""
+    html = page_path().read_text(encoding="utf-8")
+    static_base = (resource_dir() / "static").resolve().as_uri()
+    if not static_base.endswith("/"):
+        static_base += "/"
+    html = ui.inject_theme_boot(html, app.cfg)
+    needle = "<head>"
+    insert = needle + '\n<base href="' + static_base + '">'
+    if needle in html:
+        html = html.replace(needle, insert, 1)
+    return html
+
+
 def _filename_from(disposition: str | None, fallback: str) -> str:
     if disposition and "filename=" in disposition:
         name = disposition.split("filename=", 1)[1].strip().strip('"')
@@ -183,10 +197,9 @@ def main(argv: list[str] | None = None) -> int:
 
     app = ui.SuncommApp(force_demo=args.demo)
     bridge = DesktopBridge(app)
-    page = page_path()
     window = webview.create_window(
         APP_NAME,
-        url=page.as_uri(),
+        html=desktop_page_html(app),
         js_api=bridge,
         width=1280,
         height=860,

@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center (suncomm-ui v1.6.3)
+Suncomm Control Center (suncomm-ui v1.6.4)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -45,7 +45,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in v1.6.2 (preview only; the background "
                             "monitoring loop ships in v1.7). Other preview settings can still be saved with enabled: false.")
@@ -865,6 +865,8 @@ UI_LAYOUTS = ("classic", "merlin", "glinet", "noc", "luci")
 DEFAULT_UI_LAYOUT = "classic"
 UI_THEMES = ("dark", "light")
 DEFAULT_UI_THEME = "dark"
+THEME_COLOR_KEYS = ("accent", "bg", "surface", "text", "ok", "warn", "bad")
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$")
 
 
 def clean_ui_layout(value: Any) -> str:
@@ -881,6 +883,126 @@ def clean_ui_theme(value: Any) -> str:
     return DEFAULT_UI_THEME
 
 
+def normalize_hex_color(value: Any) -> str:
+    """Return #rrggbb for #RGB or #RRGGBB. Raise ValueError for anything else."""
+    if not isinstance(value, str) or not _HEX_COLOR_RE.match(value):
+        raise ValueError("Color must be a hex value such as #RGB or #RRGGBB.")
+    raw = value.lower()
+    if len(raw) == 4:
+        raw = "#" + "".join(ch * 2 for ch in raw[1:])
+    return raw
+
+
+def clean_theme_colors(value: Any) -> dict[str, Any]:
+    """Keep only known layouts, light/dark modes, color keys, and valid hex values."""
+    out: dict[str, Any] = {}
+    if not isinstance(value, dict):
+        return out
+    for layout, modes in value.items():
+        if layout not in UI_LAYOUTS or not isinstance(modes, dict):
+            continue
+        cleaned_modes: dict[str, Any] = {}
+        for mode, keys in modes.items():
+            if mode not in UI_THEMES or not isinstance(keys, dict):
+                continue
+            cleaned_keys: dict[str, str] = {}
+            for key, color in keys.items():
+                if key not in THEME_COLOR_KEYS:
+                    continue
+                try:
+                    cleaned_keys[key] = normalize_hex_color(color)
+                except ValueError:
+                    continue
+            if cleaned_keys:
+                cleaned_modes[mode] = cleaned_keys
+        if cleaned_modes:
+            out[layout] = cleaned_modes
+    return out
+
+
+def validate_theme_colors_patch(value: Any) -> dict[str, Any]:
+    """Strictly validate a theme_colors patch. Unknown names and bad hex raise ValueError."""
+    if not isinstance(value, dict):
+        raise ValueError("theme_colors must be an object of layout colors.")
+    out: dict[str, Any] = {}
+    for layout, modes in value.items():
+        if not isinstance(layout, str) or layout.strip().lower() not in UI_LAYOUTS:
+            raise ValueError("Unknown theme. Use one of: " + ", ".join(UI_LAYOUTS) + ".")
+        layout_name = layout.strip().lower()
+        if not isinstance(modes, dict):
+            raise ValueError("Each theme must map dark and light to color values.")
+        cleaned_modes: dict[str, Any] = {}
+        for mode, keys in modes.items():
+            if not isinstance(mode, str) or mode.strip().lower() not in UI_THEMES:
+                raise ValueError("Unknown color mode. Use dark or light.")
+            mode_name = mode.strip().lower()
+            if not isinstance(keys, dict):
+                raise ValueError("Each color mode must be an object of hex colors.")
+            cleaned_keys: dict[str, str] = {}
+            for key, color in keys.items():
+                if not isinstance(key, str) or key not in THEME_COLOR_KEYS:
+                    raise ValueError("Unknown color key. Use one of: " + ", ".join(THEME_COLOR_KEYS) + ".")
+                cleaned_keys[key] = normalize_hex_color(color)
+            cleaned_modes[mode_name] = cleaned_keys
+        out[layout_name] = cleaned_modes
+    return out
+
+
+def merge_theme_colors(current: Any, patch: dict[str, Any]) -> dict[str, Any]:
+    merged = clean_theme_colors(current)
+    for layout, modes in patch.items():
+        slot = merged.setdefault(layout, {})
+        for mode, keys in modes.items():
+            dest = slot.setdefault(mode, {})
+            dest.update(keys)
+            if not dest:
+                slot.pop(mode, None)
+        if not slot:
+            merged.pop(layout, None)
+    return merged
+
+
+def apply_theme_color_reset(current: Any, spec: Any) -> dict[str, Any]:
+    colors = clean_theme_colors(current)
+    if spec is True:
+        return {}
+    if not isinstance(spec, dict):
+        raise ValueError("reset_theme_colors must be true, or name a layout and dark or light.")
+    layout = spec.get("layout")
+    mode = spec.get("ui_theme")
+    if not isinstance(layout, str) or layout.strip().lower() not in UI_LAYOUTS:
+        raise ValueError("Unknown theme. Use one of: " + ", ".join(UI_LAYOUTS) + ".")
+    layout_name = layout.strip().lower()
+    if mode is None:
+        colors.pop(layout_name, None)
+        return colors
+    if not isinstance(mode, str) or mode.strip().lower() not in UI_THEMES:
+        raise ValueError("Unknown color mode. Use dark or light.")
+    mode_name = mode.strip().lower()
+    slot = colors.get(layout_name)
+    if isinstance(slot, dict):
+        slot.pop(mode_name, None)
+        if not slot:
+            colors.pop(layout_name, None)
+    return colors
+
+
+def theme_boot_payload(cfg: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "layout": clean_ui_layout(cfg.get("ui_layout")),
+        "ui_theme": clean_ui_theme(cfg.get("ui_theme")),
+        "theme_colors": clean_theme_colors(cfg.get("theme_colors")),
+    }
+
+
+def inject_theme_boot(html: str, cfg: dict[str, Any]) -> str:
+    payload = json.dumps(theme_boot_payload(cfg), separators=(",", ":"))
+    snippet = "<script>window.__SCC_THEME_BOOT__=" + payload + ";</script>"
+    if "<head>" in html:
+        return html.replace("<head>", "<head>\n" + snippet, 1)
+    return snippet + html
+
+
 def default_config() -> dict[str, Any]:
     return {
         "mode": "demo",  # "demo", "auto", "wapi", "ssh"
@@ -894,6 +1016,7 @@ def default_config() -> dict[str, Any]:
         "at_device": "auto",
         "ui_layout": DEFAULT_UI_LAYOUT,
         "ui_theme": DEFAULT_UI_THEME,
+        "theme_colors": {},
         "watchdog": v15_features.default_watchdog_config(),
     }
 
@@ -972,6 +1095,7 @@ def _sanitize_loaded_config(cfg: dict[str, Any]) -> dict[str, Any]:
         cfg["at_device"] = defaults["at_device"]
     cfg["ui_layout"] = clean_ui_layout(cfg.get("ui_layout"))
     cfg["ui_theme"] = clean_ui_theme(cfg.get("ui_theme"))
+    cfg["theme_colors"] = clean_theme_colors(cfg.get("theme_colors"))
     cfg["watchdog"] = v15_features.normalize_watchdog_config(cfg.get("watchdog") if isinstance(cfg.get("watchdog"), dict) else {})
     return cfg
 
@@ -3434,6 +3558,8 @@ class SuncommApp:
             "ui_theme": clean_ui_theme(self.cfg.get("ui_theme")),
             "themes": list(UI_THEMES),
             "default_theme": DEFAULT_UI_THEME,
+            "theme_colors": clean_theme_colors(self.cfg.get("theme_colors")),
+            "theme_color_keys": list(THEME_COLOR_KEYS),
             "host": self.cfg.get("host", DEFAULT_HOST),
             "mgmt": keepreach.derive_mgmt_addrs(self.cfg.get("host", DEFAULT_HOST)),
         }
@@ -3456,14 +3582,19 @@ class SuncommApp:
                 self._save_cfg_preserving_forced_demo()
                 self._wapi = None
                 self._ssh = None
-            if "ui_layout" not in body and "ui_theme" not in body:
+            if ("ui_layout" not in body and "ui_theme" not in body
+                    and "theme_colors" not in body and "reset_theme_colors" not in body):
                 out = self.get_ui_settings()
                 out["host"] = host
                 out["mgmt"] = keepreach.derive_mgmt_addrs(host)
                 return out
-        if not isinstance(body, dict) or ("ui_layout" not in body and "ui_theme" not in body):
+        if not isinstance(body, dict) or (
+            "ui_layout" not in body and "ui_theme" not in body
+            and "theme_colors" not in body and "reset_theme_colors" not in body
+        ):
             raise ValueError(
-                "Send ui_layout (" + ", ".join(UI_LAYOUTS) + ") and/or ui_theme (" + ", ".join(UI_THEMES) + ")."
+                "Send ui_layout (" + ", ".join(UI_LAYOUTS) + "), ui_theme (" + ", ".join(UI_THEMES)
+                + "), theme_colors, and/or reset_theme_colors."
             )
         new_layout = None
         if "ui_layout" in body:
@@ -3477,11 +3608,24 @@ class SuncommApp:
             if not isinstance(tval, str) or tval.strip().lower() not in UI_THEMES:
                 raise ValueError("Unknown theme. Use one of: " + ", ".join(UI_THEMES) + ".")
             new_theme = tval.strip().lower()
+        color_patch = None
+        if "theme_colors" in body:
+            color_patch = validate_theme_colors_patch(body.get("theme_colors"))
+        reset_spec = body.get("reset_theme_colors") if "reset_theme_colors" in body else None
+        if "reset_theme_colors" in body and reset_spec is not True and not isinstance(reset_spec, dict):
+            raise ValueError("reset_theme_colors must be true, or name a layout and dark or light.")
         with self._lock:
             if new_layout is not None:
                 self.cfg["ui_layout"] = new_layout
             if new_theme is not None:
                 self.cfg["ui_theme"] = new_theme
+            colors = clean_theme_colors(self.cfg.get("theme_colors"))
+            if reset_spec is not None:
+                colors = apply_theme_color_reset(colors, reset_spec)
+            if color_patch is not None:
+                colors = merge_theme_colors(colors, color_patch)
+            if reset_spec is not None or color_patch is not None:
+                self.cfg["theme_colors"] = colors
             self._save_cfg_preserving_forced_demo()
         return self.get_ui_settings()
 
@@ -4022,6 +4166,9 @@ def make_handler(app: SuncommApp):
                 self.send_error(HTTPStatus.NOT_FOUND)
                 return
             data = target.read_bytes()
+            if target.name == "index.html":
+                html = inject_theme_boot(data.decode("utf-8"), app.cfg)
+                data = html.encode("utf-8")
             ctype = MIME_TYPES.get(target.suffix.lower(), "application/octet-stream")
             self.send_response(200)
             self.send_header("Content-Type", ctype)

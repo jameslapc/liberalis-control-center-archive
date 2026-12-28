@@ -8,6 +8,39 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="layouts.css">
+<link rel="stylesheet" href="theme-colors.css">
+<script>
+(function () {
+  var KEYS = ["accent", "bg", "surface", "text", "ok", "warn", "bad"];
+  var HEX = /^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
+  function norm(v) {
+    if (typeof v !== "string" || !HEX.test(v)) return null;
+    v = v.toLowerCase();
+    if (v.length === 4) v = "#" + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+    return v;
+  }
+  var boot = window.__SCC_THEME_BOOT__ || {};
+  var layout = boot.layout || "classic";
+  var mode = boot.ui_theme || "dark";
+  try {
+    var ll = localStorage.getItem("suncomm_ui_layout");
+    if (ll) layout = ll;
+    var tt = localStorage.getItem("suncomm_ui_theme");
+    if (tt) mode = tt;
+  } catch (e) {}
+  var colors = boot.theme_colors || {};
+  try {
+    var raw = localStorage.getItem("suncomm_theme_colors");
+    if (raw) colors = JSON.parse(raw) || colors;
+  } catch (e) {}
+  var slot = ((colors[layout] || {})[mode]) || {};
+  var root = document.documentElement;
+  KEYS.forEach(function (k) {
+    var hex = norm(slot[k]);
+    if (hex) root.style.setProperty("--" + k, hex);
+  });
+})();
+</script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
@@ -41,6 +74,7 @@
   <symbol id="i-tailscale" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="12" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="6" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="18" cy="12" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="12" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6.5v5.5c0 4.8 3.4 8.6 8 10 4.6-1.4 8-5.2 8-10V6.5L12 3Z"/><path d="m9 12 2 2 4-4"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 1.7-3.9 2.3 2.3 0 0 1 1.7-3.9H19a2 2 0 0 0 2-2 9 9 0 0 0-9-8.2Z"/><circle cx="7.5" cy="10" r="1"/><circle cx="10.5" cy="7.2" r="1"/><circle cx="14.5" cy="7.2" r="1"/><circle cx="16.8" cy="10.2" r="1"/></symbol>
 </svg>
 
 <div class="app">
@@ -85,6 +119,7 @@
           <button type="button" data-layout="luci" title="LuCI-style OpenWrt technical minimalism">LuCI</button>
         </div>
         <button class="btn ghost theme-toggle" id="themeToggle" type="button" title="Toggle Dark / Light Mode" aria-label="Toggle Dark / Light Mode"><svg><use href="#i-sun"/></svg><span id="themeToggleLabel">Light</span></button>
+        <button class="btn ghost color-picker-btn" id="colorPickerBtn" type="button" title="Change theme colors" aria-label="Change theme colors" aria-haspopup="dialog" aria-expanded="false"><svg><use href="#i-palette"/></svg><span>Colors</span></button>
         <button class="demo-pill" id="demoPill" hidden title="Click to switch to Live Connection">DEMO MODE · SWITCH TO LIVE</button>
         <span class="live-pill" id="livePill" hidden>LIVE</span>
         <button class="btn ghost" id="refreshBtn" title="Refresh (R)"><svg><use href="#i-refresh"/></svg></button>
@@ -100,5 +135,6 @@
 <div id="toasts" aria-live="polite"></div>
 <script src="app.js"></script>
 <script src="layouts.js"></script>
+<script src="theme-colors.js"></script>
 </body>
 </html>

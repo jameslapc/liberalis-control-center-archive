@@ -47,8 +47,8 @@ class Base(unittest.TestCase):
 
 class TestVersionAndPassthroughTab(Base):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.3")
-        self.assertEqual(self.get("/api/status").payload["version"], "1.6.3")
+        self.assertEqual(ui.APP_VERSION, "1.6.4")
+        self.assertEqual(self.get("/api/status").payload["version"], "1.6.4")
 
     def test_unified_passthrough_tab_replaces_keep_nav(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -281,7 +281,7 @@ class TestEditionHygiene(unittest.TestCase):
 
     def files(self):
         for p in ROOT.rglob("*"):
-            if p.is_file() and "__pycache__" not in p.parts and ".pytest_cache" not in p.parts and p.suffix.lower() in self.TEXT:
+            if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts and ".pytest_cache" not in p.parts and p.suffix.lower() in self.TEXT:
                 yield p
 
     def test_no_specific_downstream_router_mentions_anywhere(self):

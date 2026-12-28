@@ -282,7 +282,8 @@ class TestLuciLayoutAndTheme(BaseV15):
         self.assertIn("cell_id", rep.payload)
 
     def test_no_external_cdns_and_no_router_models(self):
-        for rel in ("index.html", "style.css", "layouts.css", "tokens.css", "app.js", "layouts.js"):
+        for rel in ("index.html", "style.css", "layouts.css", "tokens.css", "theme-colors.css",
+                    "app.js", "layouts.js", "theme-colors.js"):
             txt = (STATIC / rel).read_text(encoding="utf-8")
             stripped = txt.replace("http://www.w3.org/2000/svg", "")
             self.assertNotIn("https://", stripped, f"External URL found in {rel}")
