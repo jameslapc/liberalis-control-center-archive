@@ -11,13 +11,19 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import suncomm_ui as ui  # noqa: E402
 
 pytest = __import__("pytest")
 _REQUIRE_BROWSER = os.environ.get("REQUIRE_BROWSER_TESTS") == "1"
@@ -30,7 +36,6 @@ except Exception as exc:  # pragma: no cover - import path depends on the enviro
         ) from exc
     sync_api = pytest.importorskip("playwright.sync_api")
 
-ROOT = Path(__file__).resolve().parent.parent
 VIEWS = ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "tailscale", "console", "connection"]
 LAYOUTS = ["classic", "merlin", "glinet", "noc", "luci"]
 
@@ -46,11 +51,15 @@ class BrowserSmoke(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.home = tempfile.mkdtemp(prefix="scc-smoke-home-")
         cls.port = free_port()
-        env = dict(os.environ, HOME=cls.home, XDG_CONFIG_HOME=str(Path(cls.home) / ".config"))
-        cls.proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "suncomm_ui.py"), "--demo", "--port", str(cls.port)],
-            cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        )
+        # Serve in-process. macOS CI child processes have failed to bind the demo port.
+        cls._saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
+        ui.CONFIG_DIR = Path(cls.home) / ".config" / "suncomm-ui"
+        ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
+        ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-previous.json"
+        cls.app = ui.SuncommApp(force_demo=True)
+        cls.server = ui.ThreadingHTTPServer(("127.0.0.1", cls.port), ui.make_handler(cls.app))
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
         cls.base = f"http://127.0.0.1:{cls.port}"
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -59,8 +68,6 @@ class BrowserSmoke(unittest.TestCase):
                     cls.status = json.loads(r.read())
                     break
             except Exception:
-                if cls.proc.poll() is not None:
-                    raise RuntimeError("demo server exited: " + (cls.proc.stdout.read() if cls.proc.stdout else ""))
                 time.sleep(0.2)
         else:
             raise RuntimeError("demo server did not start")
@@ -84,11 +91,10 @@ class BrowserSmoke(unittest.TestCase):
             cls.browser.close()
         finally:
             cls.pw.stop()
-            cls.proc.terminate()
-            try:
-                cls.proc.wait(timeout=5)
-            except Exception:
-                cls.proc.kill()
+            cls.server.shutdown()
+            cls.server.server_close()
+            for name, value in cls._saved.items():
+                setattr(ui, name, value)
 
     def setUp(self) -> None:
         self.ctx = self.browser.new_context(viewport={"width": 1400, "height": 1000})
@@ -291,6 +297,38 @@ class BrowserSmoke(unittest.TestCase):
         self.assertEqual(self.page.evaluate("() => document.querySelector('#viewTitle').textContent"), "VPN (WireGuard)")
         self.assertEqual(self.page.locator("#vpnRefresh").count(), 1)
         self.assertEqual(self.page.locator("#btnSaveBands").count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_delayed_backend_first_load_and_sidebar_end_healthy(self):
+        # Fail the first status polls the way a not-yet-ready backend does, then
+        # let later polls succeed. The first Overview paint and the sidebar must
+        # both recover instead of sticking on Backend Error.
+        self.page.add_init_script("""
+            const realFetch = window.fetch;
+            window.__statusFails = 3;
+            window.fetch = async (url, opts) => {
+                if (String(url).includes('/api/status') && window.__statusFails > 0) {
+                    window.__statusFails -= 1;
+                    throw new TypeError('Load failed');
+                }
+                return realFetch(url, opts);
+            };
+        """)
+        self.page.goto(self.base + "/#overview")
+        self.page.wait_for_function(
+            "() => document.querySelector('#connText') && document.querySelector('#connText').textContent === 'Demo Simulator'",
+            timeout=15000,
+        )
+        self.page.wait_for_function(
+            "() => document.body.innerText.includes('n41') && !document.body.innerText.includes('Unable to reach Suncomm O8 Ultra')",
+            timeout=15000,
+        )
+        conn = self.page.evaluate("() => document.querySelector('#connText').textContent")
+        text = self.page.evaluate("() => document.body.innerText")
+        self.assertEqual(conn, "Demo Simulator")
+        self.assertNotIn("Backend Error", conn)
+        self.assertNotIn("Unable to reach Suncomm O8 Ultra", text)
+        self.assertIn("n41", text)
         self.assertEqual(self.errors, [])
 
     def test_network_unknown_passthrough_verdict(self):

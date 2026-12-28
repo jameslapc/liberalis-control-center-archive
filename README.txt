@@ -6,19 +6,22 @@ Desktop app for the Suncomm O8 Ultra 5G router.
 
 This archive is a standalone build. You do not need to install Python.
 
-Windows: unzip and run SuncommControlCenter.exe.
-  The .exe is unsigned, so SmartScreen will likely warn.
+Windows: run SuncommControlCenter-Setup-<version>.exe.
+  If SmartScreen shows "Windows protected your PC" / "Unknown publisher",
+  click More info, then Run anyway.
   Windows support is experimental until real-hardware testing is done.
 
-macOS (Apple Silicon / arm64 only): unzip and open
-  "Suncomm Control Center.app".
-  On macOS 15+, if the unsigned app is blocked, open
-  System Settings → Privacy & Security → Open Anyway.
+macOS (Apple Silicon / arm64 only): open the .dmg and drag
+  "Suncomm Control Center" to Applications.
+  The first launch shows:
+  "Suncomm Control Center" Not Opened. Apple could not verify
+  "Suncomm Control Center" is free of malware.
+  Click Done, then open System Settings → Privacy & Security → Open Anyway.
   macOS support is experimental until real-hardware testing is done.
 
-Linux: extract and run ./SuncommControlCenter, or ./install.sh.
-  If the desktop window toolkit is missing, the binary falls back to
-  browser mode on http://127.0.0.1:8790.
+Linux: download the AppImage, allow executing as a program, then double-click it.
+  If the desktop window toolkit is missing, the AppImage falls back to
+  browser mode.
 
 Demo mode (example data, no router):
   SuncommControlCenter --demo

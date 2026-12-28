@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Starts Suncomm Control Center in its own desktop window (no local port).
+# Starts Suncomm Control Center in its own desktop window.
 # Usage: ./SuncommControlCenter                 normal start
 #        ./SuncommControlCenter --demo          start in demo mode
 #        ./SuncommControlCenter --browser       browser mode on this computer

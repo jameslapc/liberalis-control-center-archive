@@ -7,8 +7,9 @@ Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
 The Python side uses only the standard library. The desktop window
-(desktop_app.py) uses pywebview and opens no local port. The optional
-local web server (--port, for demo checks and tests) binds to 127.0.0.1.
+(desktop_app.py) uses pywebview and a local backend on 127.0.0.1.
+The optional local web server (--port, for demo checks and tests) also
+binds to 127.0.0.1.
 """
 from __future__ import annotations
 

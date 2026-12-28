@@ -64,10 +64,9 @@
 
   // ---------------------------------------------------------------------+
   // window.SCC_API: the one bridge between the pages and Python.
-  //  - In the desktop window, desktop_app.py sets transport = "desktop" and the
-  //    calls go straight to Python through pywebview (no local port).
-  //  - With --demo --port (browser, screenshots, tests) calls go to the local
-  //    server on 127.0.0.1.
+  //  - In the desktop window, calls can go through pywebview when the bridge is ready.
+  //  - Otherwise calls go to the local backend on 127.0.0.1, using the port the
+  //    server actually bound.
   // Pages only call SCC_API.call(path, opts), so either transport works.
   // ---------------------------------------------------------------------+
   function apiError(data, status) {
@@ -103,7 +102,7 @@
   window.SCC_API = {
     transport: null,
     isDesktop() {
-      return this.transport === "desktop" || !!(window.pywebview);
+      return this.transport === "desktop" || !!(window.pywebview && window.pywebview.api && window.pywebview.api.call);
     },
     async request(method, path, body) {
       if (this.isDesktop()) return desktopTransport(method, path, body);
@@ -227,7 +226,7 @@
       state.atPresets = st.at_presets || [];
       if (st.branding && !state.branded) { state.branded = true; applyBranding(Object.assign({ version: st.version }, st.branding)); }
       const rm = $("#runMode");
-      if (rm) rm.textContent = window.SCC_API.isDesktop() ? "Desktop app · no local port" : "Local browser mode · this computer only";
+      if (rm) rm.textContent = window.SCC_API.isDesktop() ? "Desktop app · this computer only" : "Local browser mode · this computer only";
       const dot = $("#connState .dot");
       const txt = $("#connText");
       if (st.demo) {
@@ -242,10 +241,25 @@
         $("#livePill").hidden = false;
         $("#livePill").textContent = "LIVE · " + st.mode.toUpperCase();
       }
+      return true;
     } catch (err) {
       $("#connState .dot").className = "dot bad";
       $("#connText").textContent = "Backend Error";
+      return false;
     }
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function waitForBackend(timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (await refreshStatus()) return true;
+      await sleep(200);
+    }
+    return false;
   }
 
   // View 1: Overview & 5G RF HUD
@@ -337,12 +351,15 @@
           '<div id="signalHistoryHost"></div>' +
         '</div>';
 
-      $("#goAim").onclick = () => navigate("aiming");
-      const goDiagBtn = $("#goDiag");
+      if ($("#content") !== main) return;
+      const goAim = main.querySelector("#goAim");
+      if (goAim) goAim.onclick = () => navigate("aiming");
+      const goDiagBtn = main.querySelector("#goDiag");
       if (goDiagBtn) goDiagBtn.onclick = () => navigate("console");
-      const histHost = $("#signalHistoryHost");
+      const histHost = main.querySelector("#signalHistoryHost");
       if (histHost) mountSignalHistory(histHost);
-      $("#btnBounce").onclick = () => confirmModal(
+      const bounceBtn = main.querySelector("#btnBounce");
+      if (bounceBtn) bounceBtn.onclick = () => confirmModal(
         "5-Second Radio Bounce (CFUN=0/1)",
         "Drops and re-registers the RM551E-GL cellular radio without rebooting OpenWrt (~5-10 seconds).",
         async () => {
@@ -352,7 +369,8 @@
           catch (e) { toast(e.message, "bad"); }
         }, false
       );
-      $("#btnReboot").onclick = () => confirmModal(
+      const rebootBtn = main.querySelector("#btnReboot");
+      if (rebootBtn) rebootBtn.onclick = () => confirmModal(
         "Reboot Suncomm O8 Ultra",
         "Full OpenWrt + modem reboot (~60 seconds offline). Continue?",
         async () => {
@@ -361,8 +379,10 @@
         }, true
       );
     } catch (err) {
+      if ($("#content") !== main) return;
       main.innerHTML = '<div class="card"><div class="card-title">Unable to reach Suncomm O8 Ultra</div><div class="muted">' + esc(err.message) + '</div><div><button class="btn primary" id="goConn">Open Connection Settings</button></div></div>';
-      $("#goConn").onclick = () => navigate("connection");
+      const goConn = main.querySelector("#goConn");
+      if (goConn) goConn.onclick = () => navigate("connection");
     }
   }
 
@@ -2122,10 +2142,13 @@
     const keys = {};
     order.forEach((v, i) => { keys[String((i + 1) % 10)] = v; });
     if (keys[e.key]) navigate(keys[e.key]);
-    else if (e.key === "r" || e.key === "R") navigate(state.view);
+    else if (e.key === "r" || e.key === "R") {
+      refreshStatus();
+      navigate(state.view);
+    }
   });
 
-  $("#refreshBtn").onclick = () => navigate(state.view);
+  $("#refreshBtn").onclick = () => { refreshStatus(); navigate(state.view); };
   $("#demoPill").onclick = () => navigate("connection");
   $$("#nav a").forEach(a => a.onclick = (e) => { e.preventDefault(); navigate(a.dataset.view); });
 
@@ -2149,7 +2172,9 @@
     const wanted = canonView(location.hash.replace(/^#/, "") || "overview");
     const initial = VIEWS[wanted] ? wanted : "overview";
     state.view = initial;  // set before anything async, so a saved layout cannot re-render Overview over it
-    await refreshStatus();
+    await waitForBackend(8000);
     navigate(state.view);
+    // Recover the sidebar if the first status poll failed, including after a refresh.
+    setInterval(() => { refreshStatus(); }, 2000);
   })();
 })();

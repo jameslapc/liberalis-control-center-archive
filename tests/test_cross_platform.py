@@ -21,6 +21,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import suncomm_ui as ui  # noqa: E402
+import desktop_app  # noqa: E402
 
 _frozen_spec = __import__("importlib.util").util.spec_from_file_location(
     "frozen_entry", ROOT / "packaging" / "frozen_entry.py"
@@ -152,21 +153,78 @@ class TestWindowsPasswordSsh(unittest.TestCase):
         self.assertIn("SSH key auth", result["detail"])
 
 
+class TestDesktopBackendReady(unittest.TestCase):
+    def test_wait_for_backend_retries_until_first_answer(self):
+        ready = threading.Event()
+        app = ui.SuncommApp(force_demo=True)
+        inner = ui.make_handler(app)
+
+        class Delayed(inner):
+            def do_GET(self):
+                ready.wait(timeout=5)
+                return super().do_GET()
+
+        server = ui.ThreadingHTTPServer(("127.0.0.1", 0), Delayed)
+        port = int(server.server_address[1])
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def unlock() -> None:
+            time.sleep(0.4)
+            ready.set()
+
+        threading.Thread(target=unlock, daemon=True).start()
+        try:
+            desktop_app.wait_for_backend(port, timeout=5)
+            status_code, raw = fetch_local(port, "/api/status")
+            self.assertEqual(status_code, 200)
+            status = json.loads(raw)
+            self.assertEqual(status.get("mode"), "demo")
+            self.assertEqual(desktop_app.desktop_page_url(port), f"http://127.0.0.1:{port}/")
+        finally:
+            ready.set()
+            server.shutdown()
+            server.server_close()
+
+    def test_start_backend_uses_the_bound_port(self):
+        app = ui.SuncommApp(force_demo=True)
+        server, port = desktop_app.start_backend(app)
+        try:
+            self.assertGreater(port, 0)
+            self.assertNotEqual(port, 8790)
+            desktop_app.wait_for_backend(port, timeout=5)
+            status_code, body = fetch_local(port, "/")
+            self.assertEqual(status_code, 200)
+            self.assertIn("Suncomm", body)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 class TestDemoAndCheck(unittest.TestCase):
     def test_frozen_entry_check_finds_static_page(self):
         rc = frozen_entry.main(["--check"])
-        self.assertEqual(rc, 0)
         self.assertTrue((ROOT / "static" / "index.html").is_file())
+        if desktop_app.check_gui() is None:
+            self.assertEqual(rc, 0)
+        else:
+            self.assertNotEqual(rc, 0)
+
+    def _serve_demo(self, port: int):
+        app = ui.SuncommApp(force_demo=True)
+        server = ui.ThreadingHTTPServer(("127.0.0.1", port), ui.make_handler(app))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        return server
 
     def test_demo_http_serves_app_page(self):
-        home = tempfile.mkdtemp(prefix="scc-demo-home-")
+        # Serve in-process. A macOS CI child process never bound the port and
+        # printed nothing, so the HTTP check uses the same server the app uses.
         port = free_port()
-        proc, lines = start_demo_server(
-            [sys.executable, str(ROOT / "suncomm_ui.py"), "--demo", "--port", str(port)],
-            home,
-        )
+        server = self._serve_demo(port)
         try:
-            body = wait_for_demo_page(proc, port, lines)
+            status_code, body = fetch_local(port, "/")
+            self.assertEqual(status_code, 200)
             self.assertIn("Suncomm", body)
             status_code, raw = fetch_local(port, "/api/status")
             self.assertEqual(status_code, 200)
@@ -174,35 +232,33 @@ class TestDemoAndCheck(unittest.TestCase):
             self.assertEqual(status.get("mode"), "demo")
             self.assertEqual(status.get("version"), ui.APP_VERSION)
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except Exception:
-                proc.kill()
+            server.shutdown()
+            server.server_close()
 
     def test_frozen_entry_demo_http_serves_app_page(self):
-        home = tempfile.mkdtemp(prefix="scc-frozen-home-")
         port = free_port()
-        proc, lines = start_demo_server(
-            [
-                sys.executable,
-                str(ROOT / "packaging" / "frozen_entry.py"),
-                "--browser",
-                "--demo",
-                "--port",
-                str(port),
-            ],
-            home,
+        thread = threading.Thread(
+            target=lambda: frozen_entry.main(["--browser", "--demo", "--port", str(port)]),
+            daemon=True,
         )
+        thread.start()
         try:
-            body = wait_for_demo_page(proc, port, lines)
-            self.assertIn("Suncomm", body)
+            deadline = time.time() + 10
+            body = ""
+            last = ""
+            while time.time() < deadline:
+                try:
+                    status_code, body = fetch_local(port, "/")
+                    if status_code == 200 and "Suncomm" in body:
+                        break
+                    last = f"HTTP {status_code}"
+                except Exception as exc:
+                    last = str(exc)
+                time.sleep(0.1)
+            self.assertIn("Suncomm", body, last)
         finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except Exception:
-                proc.kill()
+            # The in-process server stops when the test process exits.
+            pass
 
 
 if __name__ == "__main__":

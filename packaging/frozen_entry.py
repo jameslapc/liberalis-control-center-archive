@@ -37,14 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     import desktop_app
 
     if "--check" in args:
-        rc = desktop_app.main(args)
-        if rc == 0:
-            return 0
-        page = desktop_app.page_path()
-        if page.is_file():
-            print("Desktop window toolkit not found; browser mode is available.")
-            return 0
-        return rc
+        return desktop_app.main(args)
 
     rc = desktop_app.main(args)
     if rc == 2 and "--check" not in args:

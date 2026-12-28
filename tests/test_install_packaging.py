@@ -31,6 +31,9 @@ NEW_TEXT_FILES = [
     "packaging/build.py",
     "packaging/suncomm_control_center.spec",
     "packaging/requirements-build.txt",
+    "packaging/make_icons.py",
+    "packaging/linux/AppRun",
+    "packaging/windows/suncomm.iss",
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
     "tests/test_install_packaging.py",
@@ -47,6 +50,7 @@ SHELL_SCRIPTS = [
     "run.sh",
     "SuncommControlCenter",
     "tests/fixtures/keep-suncomm-reachable.sh",
+    "packaging/linux/AppRun",
 ]
 
 
@@ -99,6 +103,10 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
             "packaging/suncomm_control_center.spec",
             "packaging/build.py",
             "packaging/frozen_entry.py",
+            "packaging/make_icons.py",
+            "packaging/windows/suncomm.iss",
+            "packaging/linux/AppRun",
+            "packaging/linux/suncomm-control-center.desktop",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
         ]
@@ -166,7 +174,21 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("SuncommControlCenter-windows-x64.zip", rel)
         self.assertIn("SuncommControlCenter-linux-x64.tar.gz", rel)
         self.assertIn("SuncommControlCenter-macos-arm64.zip", rel)
+        self.assertIn("SuncommControlCenter-Setup-", rel)
+        self.assertIn("macos-arm64.dmg", rel)
+        self.assertIn("x86_64.AppImage", rel)
         self.assertIn("SHA256SUMS.txt", rel)
+        self.assertIn("VERYSILENT", ci)
+        self.assertIn("appimage-extract-and-run", ci)
+        self.assertIn("hdiutil", ci)
+        self.assertIn("python -m pytest -q", ci)
+        iss = (ROOT / "packaging" / "windows" / "suncomm.iss").read_text(encoding="utf-8")
+        self.assertIn("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", iss)
+        self.assertIn("MicrosoftEdgeWebview2Setup.exe", iss)
+        self.assertIn("GetSHA256OfFile", iss)
+        self.assertIn("/silent /install", iss)
+        build = (ROOT / "packaging" / "build.py").read_text(encoding="utf-8")
+        self.assertIn("63e5bf691a7ef836950a28ab98dca63a0572bdadabe15a69588e61cf7f1812a1", build)
         self.assertIn("workflow_dispatch", rel)
         self.assertIn("v*", rel)
 
@@ -190,18 +212,26 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
 
     def test_readme_installation_section(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("## Installation", md)
-        self.assertIn("SuncommControlCenter-windows-x64.zip", md)
-        self.assertIn("SuncommControlCenter-macos-arm64.zip", md)
-        self.assertIn("SuncommControlCenter-linux-x64.tar.gz", md)
+        self.assertIn("## Download and install", md)
+        self.assertIn("SuncommControlCenter-Setup-", md)
+        self.assertIn("macos-arm64.dmg", md)
+        self.assertIn("x86_64.AppImage", md)
         self.assertIn("./install.sh", md)
         self.assertIn("install.ps1", md)
         self.assertIn("--demo", md)
-        self.assertIn("curl -fsSL", md)
+        self.assertNotIn("curl -fsSL", md)
         self.assertIn("git clone", md)
-        self.assertLess(md.find("git clone"), md.find("Pre-built binaries"))
+        self.assertLess(md.find("## Download and install"), md.find("## Advanced: install from source"))
+        self.assertLess(md.find("## Download and install"), md.find("git clone"))
         self.assertIn("experimental", md.lower())
         self.assertIn("Open Anyway", md)
+        self.assertIn('"Suncomm Control Center" Not Opened. Apple could not verify "Suncomm Control Center" is free of malware', md)
+        self.assertIn("Windows protected your PC", md)
+        self.assertIn("Unknown publisher", md)
+        self.assertIn("More info", md)
+        self.assertIn("Run anyway", md)
+        self.assertIn("Library/Application Support/SuncommControlCenter", (ROOT / "install.sh").read_text(encoding="utf-8"))
+        self.assertIn("Allow executing as program", md)
         self.assertIn("SmartScreen", md)
         self.assertIn("arm64", md)
 
