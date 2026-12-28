@@ -95,8 +95,8 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          & .\dist\SuncommControlCenter.exe --check
-          if ($LASTEXITCODE -ne 0) { throw "Windows --check failed" }
+          $built = Start-Process -FilePath .\dist\SuncommControlCenter.exe -ArgumentList "--check" -Wait -PassThru
+          if ($built.ExitCode -ne 0) { throw "Windows --check failed with exit $($built.ExitCode)" }
           $proc = Start-Process -FilePath .\dist\SuncommControlCenter.exe -ArgumentList @("--browser","--demo","--port","18790") -PassThru
           $ok = $false
           for ($i = 0; $i -lt 20; $i++) {
@@ -113,9 +113,12 @@ jobs:
           $settings = Join-Path $env:USERPROFILE ".config\suncomm-ui"
           New-Item -ItemType Directory -Force -Path $settings | Out-Null
           Set-Content -Path (Join-Path $settings "config.json") -Value '{"keep":true}'
-          Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$installDir") -Wait
-          & (Join-Path $installDir "SuncommControlCenter.exe") --check
-          if ($LASTEXITCODE -ne 0) { throw "Installed app --check failed" }
+          $setupProc = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$installDir") -Wait -PassThru
+          if ($setupProc.ExitCode -ne 0) { throw "Silent install failed with exit $($setupProc.ExitCode)" }
+          $exe = Join-Path $installDir "SuncommControlCenter.exe"
+          if (-not (Test-Path $exe)) { throw "Installed app is missing: $exe" }
+          $check = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "Installed app --check failed with exit $($check.ExitCode)" }
           $uninst = Get-ChildItem $installDir -Filter "unins*.exe" | Select-Object -First 1
           Start-Process -FilePath $uninst.FullName -ArgumentList @("/VERYSILENT") -Wait
           if (-not (Test-Path (Join-Path $settings "config.json"))) { throw "Uninstall removed saved settings" }
