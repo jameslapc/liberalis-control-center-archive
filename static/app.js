@@ -1224,6 +1224,7 @@
     const main = $("#content");
     const cfg = await api("/api/config");
     state.config = cfg;
+    try { state.updates = await api("/api/updates"); } catch (e) { /* settings card still renders */ }
 
     main.innerHTML =
       '<div class="section-gap"><div class="card">' +
@@ -1244,7 +1245,9 @@
         '</div>' +
         '<div class="row"><button class="btn primary" id="btnSaveConn">Save &amp; Apply</button><button class="btn" id="btnTestConn">Test Connection</button><button class="btn sm" id="btnQuickDemo">Switch to Demo</button></div>' +
         '<div id="testResult" class="small muted"></div>' +
-      '</div></div>';
+      '</div>' +
+      updateSettingsCardHtml() +
+      '</div>';
 
     $("#btnSaveConn").onclick = async () => {
       const main = $("#content");
@@ -1278,6 +1281,7 @@
       toast("Switched to Interactive Demo mode.", "ok");
       if (stillOnView("connection", main)) renderConnection();
     };
+    bindUpdateSettings();
   }
 
 
@@ -2145,11 +2149,174 @@
     mountSignalHistory: mountSignalHistory,
   };
 
+  function updateSettingsCardHtml() {
+    const st = state.updates || {};
+    const current = (state.status && state.status.version) || st.current || "";
+    const badge = st.notify ? '<span class="update-dot" title="A newer version is available" aria-label="A newer version is available"></span>' : "";
+    return '<div class="card update-settings" id="updateSettings">' +
+      '<div class="card-head"><div><div class="card-title"><svg><use href="#i-update"/></svg>About and updates' + badge + '</div>' +
+      '<div class="card-sub">Suncomm Control Center ' + esc(current) + '.</div></div></div>' +
+      '<label class="ts-opt"><input type="checkbox" id="updateAuto"' + (st.check_enabled !== false ? " checked" : "") + '> Check for updates automatically</label>' +
+      '<p class="muted small update-note">This only asks GitHub for the latest version number.</p>' +
+      '<label class="ts-opt"><input type="checkbox" id="updatePrerelease"' + (st.include_prereleases ? " checked" : "") + '> Include test versions</label>' +
+      '<div class="update-check-row"><button class="btn" type="button" id="updateCheckNow">Check now</button>' +
+      '<span class="small" id="updateCheckResult" role="status"></span></div>' +
+      '<div class="row"><button class="btn ghost" type="button" id="whatsNewThisVersion">What\'s new in this version</button></div>' +
+      '</div>';
+  }
+
+  function bindUpdateSettings() {
+    const auto = $("#updateAuto");
+    const pre = $("#updatePrerelease");
+    const save = async () => {
+      try {
+        state.updates = await api("/api/updates/settings", { method: "POST", body: JSON.stringify({
+          check_enabled: !!(auto && auto.checked),
+          include_prereleases: !!(pre && pre.checked),
+        }) });
+        paintUpdateChrome();
+      } catch (e) { toast(e.message, "bad"); }
+    };
+    if (auto) auto.onchange = save;
+    if (pre) pre.onchange = save;
+    const now = $("#updateCheckNow");
+    if (now) now.onclick = async () => {
+      const out = $("#updateCheckResult");
+      if (out) out.textContent = "Checking…";
+      try {
+        state.updates = await api("/api/updates/check", { method: "POST", body: "{}" });
+        if (out) out.textContent = state.updates.message || "";
+        paintUpdateChrome();
+      } catch (e) {
+        if (out) out.textContent = "Couldn't check, try again later";
+      }
+    };
+    const local = $("#whatsNewThisVersion");
+    if (local) local.onclick = () => openWhatsNew({ bundled: true });
+  }
+
+  function setNavUpdateDot(on) {
+    $$("#nav a[data-view='connection']").forEach(a => {
+      let dot = a.querySelector(".update-dot");
+      if (on && !dot) {
+        dot = document.createElement("span");
+        dot.className = "update-dot";
+        dot.title = "A newer version is available";
+        dot.setAttribute("aria-label", "A newer version is available");
+        a.appendChild(dot);
+      } else if (!on && dot) {
+        dot.remove();
+      }
+    });
+  }
+
+  function paintUpdateChrome() {
+    const st = state.updates || {};
+    const banner = $("#updateBanner");
+    setNavUpdateDot(!!st.notify);
+    if (!banner) return;
+    if (!st.notify) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+      return;
+    }
+    banner.hidden = false;
+    banner.innerHTML =
+      '<div class="ub-main"><svg aria-hidden="true"><use href="#i-update"/></svg><div>' +
+      '<div class="ub-title">Version ' + esc(st.latest) + ' is out. You have ' + esc(st.current) + '.</div>' +
+      (st.notes_plain ? '<div class="ub-notes">' + esc(st.notes_plain) + '</div>' : "") +
+      '</div></div>' +
+      '<div class="ub-actions">' +
+      '<button class="btn primary" type="button" id="updateDownload">Download</button>' +
+      '<button class="btn" type="button" id="updateWhatsNew">What\'s new</button>' +
+      '<button class="btn" type="button" id="updateRemind">Remind me later</button>' +
+      '<button class="btn ghost" type="button" id="updateSkip">Skip this version</button>' +
+      '</div>';
+    $("#updateDownload").onclick = () => openReleasePage(st.html_url);
+    $("#updateWhatsNew").onclick = () => openWhatsNew({ bundled: false });
+    $("#updateRemind").onclick = async () => {
+      try { state.updates = await api("/api/updates/remind", { method: "POST", body: "{}" }); paintUpdateChrome(); }
+      catch (e) { toast(e.message, "bad"); }
+    };
+    $("#updateSkip").onclick = async () => {
+      try { state.updates = await api("/api/updates/skip", { method: "POST", body: JSON.stringify({ version: st.latest }) }); paintUpdateChrome(); }
+      catch (e) { toast(e.message, "bad"); }
+    };
+  }
+
+  async function openReleasePage(url) {
+    try {
+      const checked = await api("/api/updates/open", { method: "POST", body: JSON.stringify({ url: url, open: true }) });
+      if (!window.SCC_API.isDesktop()) {
+        window.open(checked.url || url, "_blank", "noopener,noreferrer");
+      }
+    } catch (e) { toast(e.message || "That download link is not allowed.", "bad"); }
+  }
+
+  function closeWhatsNew() {
+    const root = $("#whatsNewRoot");
+    if (root) root.innerHTML = "";
+  }
+
+  async function openWhatsNew(opts) {
+    const root = $("#whatsNewRoot");
+    if (!root) return;
+    root.innerHTML = '<div class="modal-bg" id="whatsNewBg"><div class="modal whats-new-panel" id="whatsNewPanel" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">' +
+      '<h3 id="whatsNewTitle">What\'s new</h3><div class="muted">Loading…</div></div></div>';
+    const closeBtn = () => closeWhatsNew();
+    $("#whatsNewBg").onclick = (e) => { if (e.target.id === "whatsNewBg") closeBtn(); };
+    try {
+      let html = "";
+      if (opts && opts.bundled) {
+        const data = await api("/api/changelog");
+        html = '<div class="whats-new-version" data-version="' + esc(data.version) + '"><h4>Version ' + esc(data.version) + '</h4>' +
+          '<div class="whats-new-body">' + (data.html || "") + "</div></div>";
+      } else {
+        const data = await api("/api/updates/notes");
+        html = (data.versions || []).map(v =>
+          '<div class="whats-new-version" data-version="' + esc(v.version) + '"><h4>Version ' + esc(v.version) + '</h4>' +
+          '<div class="whats-new-body">' + (v.html || "") + "</div></div>"
+        ).join("") || '<div class="muted">No notes are available for this update.</div>';
+      }
+      const panel = $("#whatsNewPanel");
+      if (!panel) return;
+      panel.innerHTML = '<h3 id="whatsNewTitle">What\'s new</h3>' + html +
+        '<div class="row" style="justify-content:flex-end"><button class="btn primary" type="button" id="whatsNewClose">Close</button></div>';
+      panel.querySelectorAll(".whats-new-body a").forEach(a => {
+        a.addEventListener("click", (e) => {
+          e.preventDefault();
+          openReleasePage(a.getAttribute("href"));
+        });
+      });
+      $("#whatsNewClose").onclick = closeBtn;
+      $("#whatsNewClose").focus();
+    } catch (e) {
+      const panel = $("#whatsNewPanel");
+      if (panel) panel.innerHTML = '<h3 id="whatsNewTitle">What\'s new</h3><div class="muted">' + esc(e.message) + '</div>' +
+        '<div class="row" style="justify-content:flex-end"><button class="btn" type="button" id="whatsNewClose">Close</button></div>';
+      const btn = $("#whatsNewClose");
+      if (btn) btn.onclick = closeBtn;
+    }
+  }
+
+  async function refreshUpdates() {
+    try {
+      state.updates = await api("/api/updates");
+      paintUpdateChrome();
+    } catch (e) { /* update checks never break the rest of the app */ }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && $("#whatsNewPanel")) closeWhatsNew();
+  });
+
   (async () => {
     const wanted = canonView(location.hash.replace(/^#/, "") || "overview");
     const initial = VIEWS[wanted] ? wanted : "overview";
     state.view = initial;  // set before anything async, so a saved layout cannot re-render Overview over it
     await refreshStatus();
     navigate(state.view);
+    setTimeout(() => { refreshUpdates(); }, 1200);
+    setTimeout(() => { refreshUpdates(); }, 2800);
   })();
 })();

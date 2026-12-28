@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center (suncomm-ui v1.6.3)
+Suncomm Control Center (suncomm-ui v1.6.4)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -40,12 +40,14 @@ import tempfile
 import urllib.parse
 import urllib.request
 import webbrowser
+import changelog
+import update_check
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in v1.6.2 (preview only; the background "
                             "monitoring loop ships in v1.7). Other preview settings can still be saved with enabled: false.")
@@ -895,6 +897,10 @@ def default_config() -> dict[str, Any]:
         "ui_layout": DEFAULT_UI_LAYOUT,
         "ui_theme": DEFAULT_UI_THEME,
         "watchdog": v15_features.default_watchdog_config(),
+        "update_check_enabled": True,
+        "update_include_prereleases": False,
+        "update_skipped_version": "",
+        "update_remind_until": 0,
     }
 
 
@@ -973,6 +979,14 @@ def _sanitize_loaded_config(cfg: dict[str, Any]) -> dict[str, Any]:
     cfg["ui_layout"] = clean_ui_layout(cfg.get("ui_layout"))
     cfg["ui_theme"] = clean_ui_theme(cfg.get("ui_theme"))
     cfg["watchdog"] = v15_features.normalize_watchdog_config(cfg.get("watchdog") if isinstance(cfg.get("watchdog"), dict) else {})
+    cfg["update_check_enabled"] = bool(cfg.get("update_check_enabled", True))
+    cfg["update_include_prereleases"] = bool(cfg.get("update_include_prereleases", False))
+    skipped = str(cfg.get("update_skipped_version") or "").strip()
+    cfg["update_skipped_version"] = skipped if update_check.parse_version(skipped) else ""
+    try:
+        cfg["update_remind_until"] = float(cfg.get("update_remind_until") or 0)
+    except (TypeError, ValueError):
+        cfg["update_remind_until"] = 0
     return cfg
 
 
@@ -3754,6 +3768,16 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
                 return _reply(app.tailscale.status() if path.endswith("status") else app.tailscale.preflight())
             except Exception as exc:
                 return _reply({"ok": False, "error": tailscale_manager.scrub(str(exc)[:200])}, status=502)
+        if path == "/api/updates":
+            update_check.maybe_start_background_check(app)
+            return _reply(update_check.status_payload(app))
+        if path == "/api/updates/notes":
+            return _reply(update_check.whats_new_payload(app))
+        if path == "/api/changelog":
+            qs = urllib.parse.parse_qs(query or "")
+            wanted = (qs.get("version") or [APP_VERSION])[0]
+            payload = update_check.bundled_changelog_payload(wanted)
+            return _reply(payload, status=200 if payload.get("ok") else 404)
         if path == "/api/config":
             return _reply(redact_config(app.cfg))
         if path == "/api/settings":
@@ -3784,6 +3808,17 @@ def _dispatch_post(app: "SuncommApp", path: str, body: dict[str, Any]) -> ApiRep
             return _reply({"ok": True, "config": updated})
         if path == "/api/settings":
             return _reply(app.set_ui_settings(body))
+        if path == "/api/updates/check":
+            return _reply(update_check.check_for_updates(app, force=True))
+        if path == "/api/updates/settings":
+            return _reply(update_check.set_update_settings(app, body))
+        if path == "/api/updates/remind":
+            return _reply(update_check.remind_later(app))
+        if path == "/api/updates/skip":
+            return _reply(update_check.skip_version(app, body.get("version")))
+        if path == "/api/updates/open":
+            opened = update_check.open_release_url(app, body.get("url") or "", open_browser=bool(body.get("open")))
+            return _reply(opened, status=200 if opened.get("ok") else 400)
         if path == "/api/config/test":
             return _reply(app.test_connection())
         c = app.get_client()
@@ -4096,6 +4131,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     app = SuncommApp(force_demo=args.demo)
+    update_check.schedule_startup_check(app)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(app))
     url = f"http://127.0.0.1:{args.port}"
     print(f"Suncomm Control Center v{APP_VERSION} listening on {url} (mode={app.cfg.get('mode')})", flush=True)

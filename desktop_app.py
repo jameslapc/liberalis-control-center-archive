@@ -182,6 +182,7 @@ def main(argv: list[str] | None = None) -> int:
     import webview
 
     app = ui.SuncommApp(force_demo=args.demo)
+    ui.update_check.schedule_startup_check(app)
     bridge = DesktopBridge(app)
     page = page_path()
     window = webview.create_window(

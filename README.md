@@ -84,6 +84,14 @@ If the desktop window toolkit is missing, you can still use the app in a browser
 
 Browser mode listens only on 127.0.0.1 (port 8790 by default).
 
+## Update notifications
+
+The app can tell you when a newer version is out. It asks GitHub for the latest release of this project (`jameslapc/suncomm-control-center`) and compares that version number with the one you have. It sends only a plain name, `SuncommControlCenter/<version>`. It does not send router details, IMEI, or other telemetry.
+
+It checks shortly after startup, then at most once every 24 hours. If a newer version exists, a banner says which version is out and which one you have. You can download it from the release page, read What's new, ask to be reminded later, or skip that version. The app never downloads or installs an update by itself.
+
+On the Connection page you can turn **Check for updates automatically** off, include test versions, or press **Check now**. Demo mode never contacts the network.
+
 ## Remove
 
     ./uninstall-desktop.sh        # removes the menu entry, keeps your settings
@@ -144,6 +152,10 @@ This is an independent project. It is not affiliated with or endorsed by Suncomm
 - **Sanitizer:** spaced international phone numbers (for example +44 20 7946 0958) and dashed MAC addresses (for example aa-bb-cc-dd-ee-ff) are now redacted.
 - **Tailscale:** advertised subnets are limited to RFC1918 private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16); Tailscale's own 100.64.0.0/10 range is rejected. The temporary auth-key file is also removed if the session is hung up or interrupted.
 - **License headers:** SPDX and copyright lines added to the remaining source files and the generated Merlin script; the #! line stays first in every executable script.
+
+## New in v1.6.4
+
+- **Update notifications:** the app can check GitHub for a newer version and show a dismissible banner. What's new lists the changelog for each version between yours and the latest. Demo mode uses example notes and stays offline.
 
 ## New in v1.6.3
 
