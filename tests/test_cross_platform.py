@@ -35,6 +35,12 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
+def fetch_local(url: str, timeout: float = 2) -> str:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url, timeout=timeout) as resp:
+        return resp.read().decode("utf-8", errors="replace")
+
+
 class TestPingHelpers(unittest.TestCase):
     def test_linux_ping_args(self):
         self.assertEqual(
@@ -111,16 +117,16 @@ class TestDemoAndCheck(unittest.TestCase):
             body = ""
             while time.time() < deadline:
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as resp:
-                        body = resp.read().decode("utf-8", errors="replace")
-                        break
+                    body = fetch_local(f"http://127.0.0.1:{port}/")
+                    break
                 except Exception:
                     if proc.poll() is not None:
                         self.fail("demo server exited: " + (proc.stdout.read() if proc.stdout else ""))
                     time.sleep(0.2)
-            self.assertIn("Suncomm", body)
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status", timeout=2) as resp:
-                status = json.loads(resp.read())
+            if "Suncomm" not in body:
+                leftover = proc.stdout.read() if proc.stdout and proc.poll() is not None else ""
+                self.fail(f"demo page missing; body={body!r} server={leftover!r}")
+            status = json.loads(fetch_local(f"http://127.0.0.1:{port}/api/status"))
             self.assertEqual(status.get("mode"), "demo")
             self.assertEqual(status.get("version"), ui.APP_VERSION)
         finally:
@@ -154,14 +160,15 @@ class TestDemoAndCheck(unittest.TestCase):
             body = ""
             while time.time() < deadline:
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2) as resp:
-                        body = resp.read().decode("utf-8", errors="replace")
-                        break
+                    body = fetch_local(f"http://127.0.0.1:{port}/")
+                    break
                 except Exception:
                     if proc.poll() is not None:
                         self.fail("frozen entry demo server exited: " + (proc.stdout.read() if proc.stdout else ""))
                     time.sleep(0.2)
-            self.assertIn("Suncomm", body)
+            if "Suncomm" not in body:
+                leftover = proc.stdout.read() if proc.stdout and proc.poll() is not None else ""
+                self.fail(f"frozen demo page missing; body={body!r} server={leftover!r}")
         finally:
             proc.terminate()
             try:

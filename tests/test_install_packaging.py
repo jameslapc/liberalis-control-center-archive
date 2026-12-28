@@ -106,13 +106,14 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
             self.assertTrue((ROOT / rel).is_file(), rel)
 
     def test_shell_scripts_pass_bash_n(self):
-        if sys.platform == "win32" and not shutil.which("bash"):
+        # Linux CI already runs bash -n. Git Bash on Windows mangles native paths.
+        if sys.platform == "win32":
             return
         for rel in SHELL_SCRIPTS:
             path = ROOT / rel
             self.assertTrue(path.is_file(), rel)
-            proc = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 0, f"{rel}: {proc.stderr}")
+            proc = subprocess.run(["bash", "-n", rel], cwd=str(ROOT), capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, f"{rel}: {proc.stdout}{proc.stderr}")
 
     def test_install_scripts_are_executable(self):
         if sys.platform == "win32":
@@ -211,7 +212,10 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.tmp = tempfile_mod.TemporaryDirectory()
         self.home = Path(self.tmp.name)
         self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / ".local" / "share"))
-        self.install_dir = self.home / ".local" / "share" / "suncomm-control-center"
+        if sys.platform == "darwin":
+            self.install_dir = self.home / "Library" / "Application Support" / "SuncommControlCenter"
+        else:
+            self.install_dir = self.home / ".local" / "share" / "suncomm-control-center"
         cfg = self.home / ".config" / "suncomm-ui"
         cfg.mkdir(parents=True)
         (cfg / "config.json").write_text('{"keep": true}\n', encoding="utf-8")
