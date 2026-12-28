@@ -117,7 +117,8 @@ class TestIconAssets(unittest.TestCase):
         self.assertIn("WizardSmallImageFile=wizard-small-58.bmp", iss)
         self.assertIn("LicenseFile=", iss)
         self.assertIn("PrivilegesRequired=lowest", iss)
-        self.assertIn("Also delete my settings", iss)
+        self.assertIn("Also delete your Suncomm Control Center settings?", iss)
+        self.assertIn("PURGESETTINGS", iss)
 
     def test_macos_dmg_backgrounds_exist(self):
         macos = ROOT / "packaging" / "macos"
