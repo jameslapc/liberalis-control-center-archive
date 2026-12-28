@@ -1,0 +1,15 @@
+#!/bin/sh
+# stub iptables: stores nat POSTROUTING rules in $STUB_STATE/nat
+S="$STUB_STATE/nat"; touch "$S"
+echo "iptables $*" >> "$STUB_STATE/iptables.log"
+[ "$1" = -t ] && shift 2
+op="$1"; shift
+[ "$1" = POSTROUTING ] && shift
+case "$op" in
+  -S) sed 's/^/-A POSTROUTING /' "$S" ;;
+  -C) [ "$1" = 1 ] && shift; grep -qxF -- "$*" "$S" && exit 0 || exit 1 ;;
+  -I) [ "$1" = 1 ] && shift; { echo "$*"; cat "$S"; } > "$S.tmp"; mv "$S.tmp" "$S" ;;
+  -A) echo "$*" >> "$S" ;;
+  -D) grep -vxF -- "$*" "$S" > "$S.tmp"; mv "$S.tmp" "$S" ;;
+esac
+exit 0

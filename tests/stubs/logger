@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "logger $*" >> "$STUB_STATE/logger.log"

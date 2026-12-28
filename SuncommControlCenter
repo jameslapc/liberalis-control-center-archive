@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Copyright (C) 2026 jameslapc
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Starts Suncomm Control Center in its own desktop window (no local port).
+# Usage: ./SuncommControlCenter          normal start
+#        ./SuncommControlCenter --demo   start in demo mode
+set -euo pipefail
+HERE="$(dirname "$(readlink -f "$0")")"
+if [ -x "$HERE/SuncommControlCenter.bin" ]; then
+  exec "$HERE/SuncommControlCenter.bin" "$@"
+fi
+if [ -x "$HERE/dist/SuncommControlCenter/SuncommControlCenter" ]; then
+  exec "$HERE/dist/SuncommControlCenter/SuncommControlCenter" "$@"
+fi
+PY=python3
+[ -x "$HERE/desktop-venv/bin/python" ] && PY="$HERE/desktop-venv/bin/python"
+if ! command -v "$PY" >/dev/null 2>&1; then
+  echo "Python 3 is required but was not found." >&2
+  exit 1
+fi
+exec "$PY" "$HERE/desktop_app.py" "$@"

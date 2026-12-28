@@ -1,0 +1,4 @@
+#!/bin/sh
+# stub nvram: reads key=value lines from $STUB_STATE/nvram
+[ "$1" = get ] && sed -n "s/^$2=//p" "$STUB_STATE/nvram"
+exit 0

@@ -1,0 +1,55 @@
+/* Shared style values for Suncomm Control Center. Edition colors are set below. */
+:root {
+  --bg: #151515;
+  --surface: #1b1b1e;
+  --elev: #232326;
+  --border: #2a2a2d;
+  --border-strong: #3a3a3f;
+  --text: #e6e6e6;
+  --muted: #a0a0a0;
+  --faint: #6a6a6a;
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --bad: #ef4444;
+  --bad-soft: rgba(239, 68, 68, 0.15);
+  --cyan: #00c2e0;
+  --radius: 12px;
+  --radius-ctl: 8px;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: "Exo 2", "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Light mode: crisp surfaces, strong contrast, readable status colors. */
+html[data-ui-theme="light"] {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --elev: #eef1f6;
+  --border: #d5dce6;
+  --border-strong: #b8c2d1;
+  --text: #111827;
+  --muted: #4b5563;
+  --faint: #6b7280;
+  --ok: #047857;
+  --ok-soft: rgba(4, 120, 87, 0.11);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.12);
+  --bad: #b91c1c;
+  --bad-soft: rgba(185, 28, 28, 0.11);
+  --cyan: #007fa0;
+}
+
+/* Plain edition: blue accent, with dark text on blue buttons in dark mode for contrast. */
+:root {
+  --accent: #4f8cff;
+  --accent-strong: #6fa0ff;
+  --accent-soft: rgba(79, 140, 255, 0.14);
+  --accent-ink: #0b1220;
+}
+html[data-ui-theme="light"] {
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: rgba(37, 99, 235, 0.11);
+  --accent-ink: #ffffff;
+}
