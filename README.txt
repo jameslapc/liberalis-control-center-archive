@@ -17,6 +17,7 @@ macOS (Apple Silicon / arm64 only): open the .dmg and drag
   "Suncomm Control Center" Not Opened. Apple could not verify
   "Suncomm Control Center" is free of malware.
   Click Done, then open System Settings → Privacy & Security → Open Anyway.
+  Open Anyway asks for your administrator password or Touch ID.
   macOS support is experimental until real-hardware testing is done.
 
 Linux: download the AppImage, allow executing as a program, then double-click it.

@@ -206,7 +206,11 @@ def build_macos_dmg(version: str, out_dir: Path) -> Path:
     stage.mkdir(parents=True)
     shutil.copytree(app, stage / app.name, symlinks=True)
     resources = stage / app.name / "Contents" / "Resources"
+    # Notices must land in the bundle before the final signature. Adding them
+    # after PyInstaller signs the app breaks the seal and Gatekeeper reports
+    # the quarantined app as damaged.
     copy_notices(resources)
+    subprocess.check_call(["codesign", "--force", "--deep", "-s", "-", str(stage / app.name)])
     copy_notices(stage)
     os.symlink("/Applications", stage / "Applications")
     dest = out_dir / f"SuncommControlCenter-{version}-macos-arm64.dmg"

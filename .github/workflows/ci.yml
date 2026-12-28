@@ -183,5 +183,8 @@ jobs:
           test -f /tmp/scc-dmg/THIRD_PARTY_NOTICES.txt
           test -L /tmp/scc-dmg/Applications
           cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
+          codesign --verify --deep --strict "/tmp/scc-dmg/Suncomm Control Center.app"
+          codesign --verify --deep --strict "/tmp/scc-apps/Suncomm Control Center.app"
+          spctl -a -vv -t exec "/tmp/scc-apps/Suncomm Control Center.app" || true
           "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
           hdiutil detach /tmp/scc-dmg

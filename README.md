@@ -72,7 +72,7 @@ To uninstall, open **Settings → Apps → Installed apps**, choose **Suncomm Co
 3. Drag **Suncomm Control Center** onto the **Applications** folder in that window.
 4. Open **Suncomm Control Center** from Applications.
 5. The first launch is blocked because the app is not notarized. The dialog reads: **"Suncomm Control Center" Not Opened. Apple could not verify "Suncomm Control Center" is free of malware**. Click **Done**.
-6. Open **System Settings → Privacy & Security**, then click **Open Anyway** next to the Suncomm Control Center message. Confirm **Open**.
+6. Open **System Settings → Privacy & Security**, then click **Open Anyway** next to the Suncomm Control Center message. macOS asks for your administrator password or Touch ID. Confirm **Open**.
 
 To uninstall, drag **Suncomm Control Center** from Applications to the Trash. Saved settings stay in `~/.config/suncomm-ui` unless you delete that folder yourself.
 
