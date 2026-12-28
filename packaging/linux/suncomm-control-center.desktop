@@ -7,3 +7,5 @@ Icon=suncomm-control-center
 Terminal=false
 Categories=Network;
 Keywords=suncomm;5g;modem;router;
+StartupWMClass=SuncommControlCenter
+StartupNotify=true

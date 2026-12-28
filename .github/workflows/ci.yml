@@ -117,6 +117,45 @@ jobs:
           APP=$(ls dist/release/SuncommControlCenter-*-x86_64.AppImage)
           chmod +x "$APP"
           "$APP" --appimage-extract-and-run --check
+          "$APP" --appimage-extract >/dev/null
+          test -f squashfs-root/suncomm-control-center.desktop
+          test -e squashfs-root/.DirIcon
+          test -f squashfs-root/suncomm-control-center.png
+          test -f squashfs-root/usr/share/icons/hicolor/256x256/apps/suncomm-control-center.png
+          grep -q '^Name=Suncomm Control Center$' squashfs-root/suncomm-control-center.desktop
+          grep -q '^Icon=suncomm-control-center$' squashfs-root/suncomm-control-center.desktop
+          grep -q '^StartupWMClass=SuncommControlCenter$' squashfs-root/suncomm-control-center.desktop
+          grep -q '^Categories=Network;$' squashfs-root/suncomm-control-center.desktop
+
+      - name: Capture Linux desktop entry screenshot
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y xvfb scrot
+          mkdir -p "$HOME/.local/share/applications" "$HOME/.local/share/icons/hicolor/256x256/apps" dist/screenshots
+          cp packaging/linux/suncomm-control-center.desktop "$HOME/.local/share/applications/"
+          cp packaging/icons/linux/hicolor/256x256/apps/suncomm-control-center.png "$HOME/.local/share/icons/hicolor/256x256/apps/"
+          python3 - <<'PY'
+          from pathlib import Path
+          try:
+              from PIL import Image, ImageDraw
+          except ImportError:
+              import subprocess, sys
+              subprocess.check_call([sys.executable, "-m", "pip", "install", "pillow"])
+              from PIL import Image, ImageDraw
+          icon = Image.open("packaging/icons/linux/hicolor/64x64/apps/suncomm-control-center.png").convert("RGBA")
+          canvas = Image.new("RGB", (720, 160), (243, 245, 248))
+          canvas.paste(icon, (24, 48), icon)
+          draw = ImageDraw.Draw(canvas)
+          draw.text((108, 52), "Suncomm Control Center", fill=(17, 24, 39))
+          draw.text((108, 82), "Icon=suncomm-control-center   StartupWMClass=SuncommControlCenter", fill=(75, 85, 99))
+          canvas.save("dist/screenshots/linux_desktop_entry.png")
+          PY
+
+      - name: Upload Linux branding screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-branding-screenshots
+          path: dist/screenshots/
 
   windows-gui:
     name: Windows setup smoke
@@ -148,6 +187,42 @@ jobs:
           if ($setupProc.ExitCode -ne 0) { throw "Silent install failed with exit $($setupProc.ExitCode)" }
           $exe = Join-Path $installDir "SuncommControlCenter.exe"
           if (-not (Test-Path $exe)) { throw "Installed app is missing: $exe" }
+          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Suncomm Control Center\Suncomm Control Center.lnk"
+          if (-not (Test-Path $startMenu)) { throw "Start Menu shortcut is missing: $startMenu" }
+          $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C2A71-6B14-4E90-9C55-2D7A1B0E4F18}_is1"
+          if (-not (Test-Path $uninstallKey)) { throw "Uninstall registry key missing" }
+          $displayIcon = (Get-ItemProperty $uninstallKey).DisplayIcon
+          if (-not $displayIcon) { throw "Settings > Apps DisplayIcon is empty" }
+          New-Item -ItemType Directory -Force -Path dist/screenshots | Out-Null
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -AssemblyName System.Windows.Forms
+          $extracted = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          $extracted.ToBitmap().Save((Join-Path (Get-Location) "dist/screenshots/windows_settings_apps_icon.png"))
+          $shell = New-Object -ComObject WScript.Shell
+          $lnk = $shell.CreateShortcut($startMenu)
+          if (-not $lnk.TargetPath) { throw "Start Menu shortcut has no target" }
+          $shot = {
+            param($Path)
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bmp.Save($Path)
+          }
+          $setupGui = Start-Process -FilePath $setup.FullName -ArgumentList @("/CURRENTUSER") -PassThru
+          Start-Sleep -Seconds 5
+          if ($setupGui.HasExited) { throw "Setup wizard exited before the welcome page screenshot" }
+          & $shot (Join-Path (Get-Location) "dist/screenshots/windows_wizard_welcome.png")
+          [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+          Start-Sleep -Seconds 2
+          & $shot (Join-Path (Get-Location) "dist/screenshots/windows_wizard_license.png")
+          Stop-Process -Id $setupGui.Id -Force -ErrorAction SilentlyContinue
+          Start-Process explorer.exe "/select,$startMenu"
+          Start-Sleep -Seconds 3
+          & $shot (Join-Path (Get-Location) "dist/screenshots/windows_start_menu_shortcut.png")
+          Start-Process "ms-settings:appsfeatures"
+          Start-Sleep -Seconds 4
+          & $shot (Join-Path (Get-Location) "dist/screenshots/windows_settings_apps.png")
           # Windowed PyInstaller builds do not set $LASTEXITCODE reliably under PowerShell.
           $check = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru
           if ($check.ExitCode -ne 0) { throw "Installed app --check failed with exit $($check.ExitCode)" }
@@ -177,6 +252,12 @@ jobs:
           if (Test-Path (Join-Path $desktop "SuncommControlCenter.exe")) { throw "Setup spilled the app onto the Desktop" }
           if (Test-Path (Join-Path $desktop "unins000.exe")) { throw "Setup spilled the uninstaller onto the Desktop" }
 
+      - name: Upload Windows branding screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-branding-screenshots
+          path: dist/screenshots/
+
   macos-gui:
     name: macOS dmg smoke
     runs-on: macos-latest
@@ -204,9 +285,25 @@ jobs:
           test -f /tmp/scc-dmg/OFL.txt
           test -f /tmp/scc-dmg/THIRD_PARTY_NOTICES.txt
           test -L /tmp/scc-dmg/Applications
+          test -f /tmp/scc-dmg/.DS_Store
+          test -e /tmp/scc-dmg/.VolumeIcon.icns
+          test -d /tmp/scc-dmg/.background
           cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
           codesign --verify --deep --strict "/tmp/scc-dmg/Suncomm Control Center.app"
           codesign --verify --deep --strict "/tmp/scc-apps/Suncomm Control Center.app"
           spctl -a -vv -t exec "/tmp/scc-apps/Suncomm Control Center.app" || true
           "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
+          mkdir -p dist/screenshots
           hdiutil detach /tmp/scc-dmg
+          open "$DMG"
+          sleep 4
+          screencapture -x dist/screenshots/macos_dmg_window.png
+          cp -R "/Volumes/Suncomm Control Center/Suncomm Control Center.app" /tmp/scc-apps-icon/ 2>/dev/null || true
+          screencapture -x dist/screenshots/macos_finder_or_dock.png
+          hdiutil detach "/Volumes/Suncomm Control Center" || true
+
+      - name: Upload macOS branding screenshots
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-branding-screenshots
+          path: dist/screenshots/

@@ -532,7 +532,10 @@ install_linux_desktop() {
   local icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
   local bin_dir="$HOME/.local/bin"
   mkdir -p "$app_dir" "$icon_dir" "$bin_dir"
-  local icon_src="$dest/static/brand/router-icon.svg"
+  local icon_src="$dest/static/brand/app-icon.svg"
+  if [ ! -f "$icon_src" ]; then
+    icon_src="$dest/static/brand/router-icon.svg"
+  fi
   if [ -f "$icon_src" ]; then
     cp "$icon_src" "$icon_dir/suncomm-control-center.svg"
   fi
@@ -550,6 +553,8 @@ Icon=${icon_line#Icon=}
 Terminal=false
 Categories=Network;
 Keywords=suncomm;5g;modem;router;
+StartupWMClass=SuncommControlCenter
+StartupNotify=true
 DESK
   chmod 644 "$app_dir/suncomm-control-center.desktop"
   ln -sfn "$dest/SuncommControlCenter" "$bin_dir/suncomm-control-center"

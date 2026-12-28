@@ -1,0 +1,2 @@
+WizardImageFile=wizard-image-202x386.bmp,wizard-image-269x515.bmp,wizard-image-336x643.bmp,wizard-image-430x824.bmp
+WizardSmallImageFile=wizard-small-58.bmp,wizard-small-77.bmp,wizard-small-97.bmp,wizard-small-124.bmp

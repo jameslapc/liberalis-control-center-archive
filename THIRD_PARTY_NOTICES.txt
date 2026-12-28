@@ -22,6 +22,16 @@ PyInstaller
   allows distributing the frozen application under this project's GPL-3.0-or-later
   license.
 
+Pillow
+  License: MIT-CMU
+  https://python-pillow.org/
+  Used only to generate icon and installer artwork.
+
+dmgbuild
+  License: MIT
+  https://github.com/dmgbuild/dmgbuild
+  Used only to build the styled macOS disk image.
+
 Exo 2 font
   License: SIL Open Font License 1.1
   Copyright 2013 The Exo 2 Project Authors

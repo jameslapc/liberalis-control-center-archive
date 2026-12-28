@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 jameslapc
+"""App icon sources and generated installer artwork."""
+from __future__ import annotations
+
+import struct
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+ICONS = ROOT / "packaging" / "icons"
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise AssertionError(f"{path} is not a PNG")
+    width, height = struct.unpack(">II", data[16:24])
+    return width, height
+
+
+def ico_sizes(path: Path) -> set[int]:
+    data = path.read_bytes()
+    reserved, kind, count = struct.unpack_from("<HHH", data, 0)
+    if reserved != 0 or kind != 1:
+        raise AssertionError(f"{path} is not an ICO")
+    sizes = set()
+    for index in range(count):
+        width, height = struct.unpack_from("<BB", data, 6 + index * 16)
+        sizes.add(256 if width == 0 else width)
+        if height not in (0, width) and not (width == 0 and height == 0):
+            raise AssertionError(f"{path} has a non-square layer")
+    return sizes
+
+
+def icns_types(path: Path) -> set[bytes]:
+    data = path.read_bytes()
+    if data[:4] != b"icns":
+        raise AssertionError(f"{path} is not an ICNS")
+    offset = 8
+    tags = set()
+    while offset + 8 <= len(data):
+        tag = data[offset : offset + 4]
+        length = struct.unpack(">I", data[offset + 4 : offset + 8])[0]
+        if length < 8:
+            raise AssertionError(f"{path} has a truncated chunk")
+        tags.add(tag)
+        offset += length
+    return tags
+
+
+def bmp_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if data[:2] != b"BM":
+        raise AssertionError(f"{path} is not a BMP")
+    width, height = struct.unpack_from("<ii", data, 18)
+    return width, abs(height)
+
+
+class TestIconAssets(unittest.TestCase):
+    def test_source_svgs_exist_and_use_classic_colors(self):
+        main = (ICONS / "suncomm-control-center.svg").read_text(encoding="utf-8")
+        small = (ICONS / "suncomm-control-center-small.svg").read_text(encoding="utf-8")
+        for text in (main, small):
+            self.assertIn("#151515", text)
+            self.assertIn("#4f8cff", text)
+            self.assertIn("#e6e6e6", text)
+            self.assertNotIn("ASUS", text)
+            self.assertNotIn("Quectel", text)
+        self.assertIn("#6fa0ff", main)
+        self.assertIn("opacity=\".6\"", main)
+        self.assertNotIn("opacity=\".6\"", small)
+
+    def test_windows_ico_has_required_layers(self):
+        path = ICONS / "suncomm-control-center.ico"
+        self.assertTrue(path.is_file())
+        self.assertEqual(ico_sizes(path), {16, 24, 32, 48, 64, 256})
+
+    def test_macos_icns_has_iconset_sizes_through_1024(self):
+        path = ICONS / "suncomm-control-center.icns"
+        self.assertTrue(path.is_file())
+        tags = icns_types(path)
+        for tag in (b"icp4", b"icp5", b"icp6", b"ic07", b"ic08", b"ic09", b"ic10", b"ic11", b"ic12", b"ic13", b"ic14"):
+            self.assertIn(tag, tags)
+
+    def test_linux_hicolor_pngs_and_scalable_svg(self):
+        hicolor = ICONS / "linux" / "hicolor"
+        for size in (16, 22, 24, 32, 48, 64, 128, 256, 512):
+            path = hicolor / f"{size}x{size}" / "apps" / "suncomm-control-center.png"
+            self.assertTrue(path.is_file(), path)
+            self.assertEqual(png_size(path), (size, size))
+        svg = hicolor / "scalable" / "apps" / "suncomm-control-center.svg"
+        self.assertTrue(svg.is_file())
+        self.assertEqual(png_size(ICONS / "suncomm-control-center.png"), (256, 256))
+
+    def test_in_app_favicon_and_window_icons_exist(self):
+        brand = ROOT / "static" / "brand"
+        self.assertTrue((brand / "app-icon.svg").is_file())
+        self.assertEqual(png_size(brand / "favicon-32.png"), (32, 32))
+        self.assertEqual(ico_sizes(brand / "favicon.ico"), {16, 24, 32, 48, 64, 256})
+        html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("brand/app-icon.svg", html)
+        self.assertIn("brand/favicon.ico", html)
+
+    def test_windows_wizard_images_have_dpi_sizes(self):
+        windows = ROOT / "packaging" / "windows"
+        for width, height in ((202, 386), (269, 515), (336, 643), (430, 824)):
+            path = windows / f"wizard-image-{width}x{height}.bmp"
+            self.assertTrue(path.is_file(), path)
+            self.assertEqual(bmp_size(path), (width, height))
+        for size in (58, 77, 97, 124):
+            path = windows / f"wizard-small-{size}.bmp"
+            self.assertTrue(path.is_file(), path)
+            self.assertEqual(bmp_size(path), (size, size))
+        iss = (windows / "suncomm.iss").read_text(encoding="utf-8")
+        self.assertIn("WizardImageFile=wizard-image-202x386.bmp", iss)
+        self.assertIn("WizardSmallImageFile=wizard-small-58.bmp", iss)
+        self.assertIn("LicenseFile=", iss)
+        self.assertIn("PrivilegesRequired=lowest", iss)
+        self.assertIn("Also delete my settings", iss)
+
+    def test_macos_dmg_backgrounds_exist(self):
+        macos = ROOT / "packaging" / "macos"
+        self.assertEqual(png_size(macos / "dmg-background.png"), (660, 400))
+        self.assertEqual(png_size(macos / "dmg-background@2x.png"), (1320, 800))
+        self.assertTrue((macos / "dmg-background.tiff").is_file())
+        settings = (macos / "dmg_settings.py").read_text(encoding="utf-8")
+        self.assertIn("hide_extensions = []", settings)
+        self.assertIn("icon_locations", settings)
+        self.assertIn("Applications", settings)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -53,6 +53,44 @@ def page_path() -> Path:
     return resource_dir() / "static" / "index.html"
 
 
+def window_icon_path() -> str | None:
+    """Return a platform icon file for the desktop window, if one is bundled."""
+    root = resource_dir()
+    search = [
+        root,
+        root / "packaging" / "icons",
+        Path(__file__).resolve().parent / "packaging" / "icons",
+    ]
+    if sys.platform == "win32":
+        names = ("suncomm-control-center.ico", "favicon.ico")
+    elif sys.platform == "darwin":
+        names = ("suncomm-control-center.icns", "suncomm-control-center.png")
+    else:
+        names = ("suncomm-control-center.png", "favicon-32.png")
+    for folder in search:
+        for name in names:
+            path = folder / name
+            if path.is_file():
+                return str(path)
+            branded = folder / "static" / "brand" / name
+            if branded.is_file():
+                return str(branded)
+    return None
+
+
+def apply_linux_wm_class() -> None:
+    """Make the GTK window class match StartupWMClass in the desktop entry."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        from gi.repository import GLib  # type: ignore
+
+        GLib.set_prgname("SuncommControlCenter")
+        GLib.set_application_name(APP_NAME)
+    except Exception:
+        pass
+
+
 def _filename_from(disposition: str | None, fallback: str) -> str:
     if disposition and "filename=" in disposition:
         name = disposition.split("filename=", 1)[1].strip().strip('"')
@@ -378,6 +416,7 @@ def main(argv: list[str] | None = None) -> int:
 
     import webview
 
+    apply_linux_wm_class()
     app = ui.SuncommApp(force_demo=args.demo)
     bridge = DesktopBridge(app)
     server, port = start_backend(app)
@@ -396,8 +435,14 @@ def main(argv: list[str] | None = None) -> int:
             background_color="#151515",
         )
         bridge._window = window
+        icon = window_icon_path()
         if sys.platform == "win32":
-            webview.start(gui=windows_gui_backend())
+            if icon:
+                webview.start(gui=windows_gui_backend(), icon=icon)
+            else:
+                webview.start(gui=windows_gui_backend())
+        elif icon:
+            webview.start(icon=icon)
         else:
             webview.start()
     except Exception as exc:
