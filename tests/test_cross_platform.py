@@ -3,15 +3,16 @@
 """Cross-platform ping, Windows SSH guard, and demo HTTP serve checks."""
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
-import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -35,10 +36,67 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def fetch_local(url: str, timeout: float = 2) -> str:
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(url, timeout=timeout) as resp:
-        return resp.read().decode("utf-8", errors="replace")
+def fetch_local(port: int, path: str = "/", timeout: float = 2) -> tuple[int, str]:
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        conn.request("GET", path, headers={"Host": f"127.0.0.1:{port}"})
+        resp = conn.getresponse()
+        return resp.status, resp.read().decode("utf-8", errors="replace")
+    finally:
+        conn.close()
+
+
+def start_demo_server(args: list[str], home: str) -> tuple[subprocess.Popen, list[str]]:
+    env = dict(
+        os.environ,
+        HOME=home,
+        XDG_CONFIG_HOME=str(Path(home) / ".config"),
+        PYTHONUNBUFFERED="1",
+        NO_PROXY="127.0.0.1,localhost",
+        no_proxy="127.0.0.1,localhost",
+    )
+    proc = subprocess.Popen(
+        args,
+        cwd=str(ROOT),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+    lines: list[str] = []
+
+    def drain() -> None:
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            lines.append(line)
+
+    threading.Thread(target=drain, daemon=True).start()
+    return proc, lines
+
+
+def wait_for_demo_page(proc: subprocess.Popen, port: int, lines: list[str], timeout: float = 20) -> str:
+    deadline = time.time() + timeout
+    last_err = ""
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            raise AssertionError("demo server exited: " + "".join(lines))
+        try:
+            status, body = fetch_local(port, "/")
+            if status == 200 and "Suncomm" in body:
+                return body
+            last_err = f"HTTP {status}: {body[:200]!r}"
+        except Exception as exc:
+            last_err = f"{exc.__class__.__name__}: {exc}"
+        time.sleep(0.2)
+    listening = False
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+            listening = True
+    except OSError:
+        listening = False
+    raise AssertionError(
+        f"demo page missing; listening={listening}; last={last_err}; server={''.join(lines)!r}"
+    )
 
 
 class TestPingHelpers(unittest.TestCase):
@@ -103,30 +161,16 @@ class TestDemoAndCheck(unittest.TestCase):
     def test_demo_http_serves_app_page(self):
         home = tempfile.mkdtemp(prefix="scc-demo-home-")
         port = free_port()
-        env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=str(Path(home) / ".config"))
-        proc = subprocess.Popen(
+        proc, lines = start_demo_server(
             [sys.executable, str(ROOT / "suncomm_ui.py"), "--demo", "--port", str(port)],
-            cwd=str(ROOT),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
+            home,
         )
         try:
-            deadline = time.time() + 15
-            body = ""
-            while time.time() < deadline:
-                try:
-                    body = fetch_local(f"http://127.0.0.1:{port}/")
-                    break
-                except Exception:
-                    if proc.poll() is not None:
-                        self.fail("demo server exited: " + (proc.stdout.read() if proc.stdout else ""))
-                    time.sleep(0.2)
-            if "Suncomm" not in body:
-                leftover = proc.stdout.read() if proc.stdout and proc.poll() is not None else ""
-                self.fail(f"demo page missing; body={body!r} server={leftover!r}")
-            status = json.loads(fetch_local(f"http://127.0.0.1:{port}/api/status"))
+            body = wait_for_demo_page(proc, port, lines)
+            self.assertIn("Suncomm", body)
+            status_code, raw = fetch_local(port, "/api/status")
+            self.assertEqual(status_code, 200)
+            status = json.loads(raw)
             self.assertEqual(status.get("mode"), "demo")
             self.assertEqual(status.get("version"), ui.APP_VERSION)
         finally:
@@ -139,8 +183,7 @@ class TestDemoAndCheck(unittest.TestCase):
     def test_frozen_entry_demo_http_serves_app_page(self):
         home = tempfile.mkdtemp(prefix="scc-frozen-home-")
         port = free_port()
-        env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=str(Path(home) / ".config"))
-        proc = subprocess.Popen(
+        proc, lines = start_demo_server(
             [
                 sys.executable,
                 str(ROOT / "packaging" / "frozen_entry.py"),
@@ -149,26 +192,11 @@ class TestDemoAndCheck(unittest.TestCase):
                 "--port",
                 str(port),
             ],
-            cwd=str(ROOT),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
+            home,
         )
         try:
-            deadline = time.time() + 15
-            body = ""
-            while time.time() < deadline:
-                try:
-                    body = fetch_local(f"http://127.0.0.1:{port}/")
-                    break
-                except Exception:
-                    if proc.poll() is not None:
-                        self.fail("frozen entry demo server exited: " + (proc.stdout.read() if proc.stdout else ""))
-                    time.sleep(0.2)
-            if "Suncomm" not in body:
-                leftover = proc.stdout.read() if proc.stdout and proc.poll() is not None else ""
-                self.fail(f"frozen demo page missing; body={body!r} server={leftover!r}")
+            body = wait_for_demo_page(proc, port, lines)
+            self.assertIn("Suncomm", body)
         finally:
             proc.terminate()
             try:
