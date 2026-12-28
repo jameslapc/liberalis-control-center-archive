@@ -206,6 +206,102 @@ class BrowserSmoke(unittest.TestCase):
             self.page.click("#mCancel")
         self.assertEqual(self.errors, [])
 
+    def save_layout(self, layout: str) -> None:
+        self.page.goto(self.base + "/#connection")
+        self.page.wait_for_selector("#nav a[data-view='network']", state="attached")
+        saved = self.page.evaluate(
+            """async (layout) => {
+                const r = await fetch('/api/settings', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ui_layout: layout}),
+                });
+                return await r.json();
+            }""",
+            layout,
+        )
+        self.assertEqual(saved.get("ui_layout"), layout)
+
+    def test_direct_network_link_survives_saved_layout(self):
+        for layout in ("merlin", "glinet", "noc", "luci"):
+            self.save_layout(layout)
+            ctx = self.browser.new_context(viewport={"width": 1400, "height": 1000})
+            page = ctx.new_page()
+            try:
+                page.goto(self.base + "/#network")
+                page.wait_for_function(
+                    "(l) => document.documentElement.getAttribute('data-layout') === l",
+                    arg=layout,
+                    timeout=10000,
+                )
+                page.wait_for_selector("#btnSaveTtl", timeout=10000)
+                page.wait_for_timeout(800)
+                self.assertEqual(page.evaluate("() => location.hash"), "#network", layout)
+                self.assertEqual(
+                    page.evaluate("() => document.querySelector('#viewTitle').textContent"),
+                    "Network, Passthrough & 2.5G Port",
+                    layout,
+                )
+                self.assertTrue(page.locator("#nav a[data-view='network'].active").count(), layout)
+                self.assertGreater(page.locator("#btnSaveTtl").count(), 0, layout)
+                self.assertEqual(page.locator("#btnBounce").count(), 0, layout)
+            finally:
+                ctx.close()
+        self.save_layout("classic")
+
+    def test_slow_tab_does_not_overwrite_later_tab(self):
+        delayed = {"done": False}
+
+        def delay_bands(route):
+            time.sleep(1.2)
+            delayed["done"] = True
+            route.continue_()
+
+        self.page.route("**/api/bands", delay_bands)
+        try:
+            self.page.goto(self.base + "/#overview")
+            self.page.wait_for_selector("#nav a[data-view='bands']", state="attached")
+            self.page.wait_for_timeout(600)
+            self.page.click('#nav a[data-view="bands"]')
+            self.page.click('#nav a[data-view="vpn"]')
+            self.page.wait_for_selector("#vpnRefresh", timeout=10000)
+            deadline = time.time() + 6
+            while not delayed["done"] and time.time() < deadline:
+                self.page.wait_for_timeout(100)
+            self.assertTrue(delayed["done"], "delayed /api/bands reply did not finish")
+            self.page.wait_for_timeout(500)
+            title = self.page.evaluate("() => document.querySelector('#viewTitle').textContent")
+            self.assertEqual(title, "VPN (WireGuard)")
+            self.assertTrue(self.page.locator("#nav a[data-view='vpn'].active").count())
+            self.assertGreater(self.page.locator("#vpnRefresh").count(), 0)
+            self.assertEqual(self.page.locator("#btnSaveBands").count(), 0)
+            body = self.page.evaluate("() => document.querySelector('#content').innerText")
+            self.assertNotIn("Network Mode & Band Locking", body)
+        finally:
+            self.page.unroute("**/api/bands")
+
+    def test_network_unknown_passthrough_verdict(self):
+        def patch_network(route):
+            resp = route.fetch()
+            data = resp.json()
+            ip = dict(data.get("ip_passthrough") or {})
+            ip["enabled"] = None
+            data["ip_passthrough"] = ip
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+        self.page.route("**/api/network", patch_network)
+        try:
+            self.page.goto(self.base + "/#network")
+            self.page.wait_for_selector("#btnSaveTtl", timeout=10000)
+            self.page.wait_for_selector(".verdict .v-title", timeout=10000)
+            title = self.page.evaluate("() => document.querySelector('.verdict .v-title').textContent")
+            self.assertEqual(title, "Could not tell if passthrough is on")
+            text = self.page.evaluate("() => document.body.innerText")
+            self.assertIn("Could not tell if passthrough is on", text)
+            self.assertEqual(self.errors, [])
+        finally:
+            self.page.unroute("**/api/network")
+
 
 if __name__ == "__main__":
     unittest.main()
