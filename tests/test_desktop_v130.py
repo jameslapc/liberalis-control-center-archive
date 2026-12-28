@@ -239,6 +239,20 @@ class TestDesktopBridge(Base):
         self.assertIn("WebView2", msg)
         self.assertIn("MSHTML", msg)
 
+    def test_window_fits_a_1024x768_work_area(self):
+        width, height, min_w, min_h, x, y = desktop_app.fit_window_to_work_area(1024, 768)
+        self.assertEqual(width, min(1280, int(1024 * 0.92)))
+        self.assertEqual(height, min(860, int(768 * 0.92)))
+        self.assertLessEqual(width, 1024)
+        self.assertLessEqual(height, 768)
+        self.assertLessEqual(min_w, width)
+        self.assertLessEqual(min_h, height)
+        self.assertEqual(x, (1024 - width) // 2)
+        self.assertEqual(y, (768 - height) // 2)
+        wide = desktop_app.fit_window_to_work_area(1920, 1080)
+        self.assertEqual(wide[0], 1280)
+        self.assertEqual(wide[1], 860)
+
     def test_missing_webview_falls_back_to_browser(self):
         with mock.patch.object(desktop_app, "check_gui", return_value="WebView2 Runtime is missing"), \
                 mock.patch.object(desktop_app, "open_browser_fallback", return_value=0) as fallback:

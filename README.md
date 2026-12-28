@@ -63,7 +63,7 @@ On Windows, saved settings live under your user profile folder and rely on that 
 5. Leave **Create a desktop shortcut** unchecked unless you want one. The Start Menu shortcut is always created.
 6. Open **Suncomm Control Center** from the Start Menu.
 
-To uninstall, open **Settings → Apps → Installed apps**, choose **Suncomm Control Center**, and uninstall. Your saved settings stay unless you check **Also delete my settings**.
+To uninstall, open **Settings → Apps → Installed apps**, choose **Suncomm Control Center**, and uninstall. Setup asks whether to also delete your settings. The default answer is No, so router passwords and preferences stay unless you choose Yes.
 
 ### macOS Apple Silicon / arm64 only (experimental)
 

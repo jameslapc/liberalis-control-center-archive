@@ -26,6 +26,7 @@ AppPublisher=jameslapc
 DefaultDirName={localappdata}\SuncommControlCenter
 DefaultGroupName=Suncomm Control Center
 DisableProgramGroupPage=yes
+DisableDirPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist\release
@@ -67,7 +68,101 @@ Filename: "{app}\SuncommControlCenter.exe"; Description: "Open Suncomm Control C
 [Code]
 var
   PurgeSettings: Boolean;
-  PurgeCheck: TNewCheckBox;
+
+function NormalizeDir(const Dir: String): String;
+begin
+  Result := RemoveBackslashUnlessRoot(Trim(Dir));
+end;
+
+function SameDir(const A, B: String): Boolean;
+begin
+  Result := (A <> '') and (B <> '') and (CompareText(NormalizeDir(A), NormalizeDir(B)) = 0);
+end;
+
+function IsOurInstallName(const Name: String): Boolean;
+var
+  Lower: String;
+begin
+  Lower := Lowercase(Name);
+  Result :=
+    (Lower = 'suncommcontrolcenter.exe') or
+    (Lower = 'license') or
+    (Lower = 'ofl.txt') or
+    (Lower = 'third_party_notices.txt') or
+    (Lower = 'readme.txt') or
+    (Lower = 'suncomm-control-center.ico') or
+    (Copy(Lower, 1, 5) = 'unins');
+end;
+
+function FolderHasUnrelatedFiles(const Dir: String): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if not DirExists(Dir) then
+    Exit;
+  if FindFirst(AddBackslash(Dir) + '*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') and (not IsOurInstallName(FindRec.Name)) then
+        begin
+          Result := True;
+          Exit;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+function InstallDirAllowed(const Dir: String): Boolean;
+var
+  Profile: String;
+begin
+  Result := False;
+  if Trim(Dir) = '' then
+    Exit;
+  Profile := GetEnv('USERPROFILE');
+  if SameDir(Dir, ExtractFileDir(ExpandConstant('{srcexe}'))) then
+    Exit;
+  if SameDir(Dir, Profile) then
+    Exit;
+  if SameDir(Dir, ExpandConstant('{userdesktop}')) then
+    Exit;
+  if SameDir(Dir, ExpandConstant('{userdocs}')) then
+    Exit;
+  if SameDir(Dir, AddBackslash(Profile) + 'Downloads') then
+    Exit;
+  if FolderHasUnrelatedFiles(Dir) then
+    Exit;
+  Result := True;
+end;
+
+function RefuseBadInstallDir(const Dir: String): Boolean;
+begin
+  Result := InstallDirAllowed(Dir);
+  if not Result then
+    MsgBox('Suncomm Control Center cannot be installed in that folder. Choose a dedicated folder, such as the default location under your user profile. Setup will not install into the Desktop, Downloads, Documents, your user folder, the folder that holds this setup file, or a folder that already has other files.', mbError, MB_OK);
+end;
+
+function InitializeSetup: Boolean;
+var
+  Dir: String;
+begin
+  Result := True;
+  Dir := ExpandConstant('{param:DIR|}');
+  if (Dir <> '') and (not RefuseBadInstallDir(Dir)) then
+    Result := False;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+    Result := RefuseBadInstallDir(WizardDirValue);
+end;
 
 function RuntimeVersionOk(const Version: String): Boolean;
 begin
@@ -114,33 +209,27 @@ begin
     MsgBox('WebView2 Runtime setup could not be started. The app will open in your browser if the desktop window cannot start.', mbInformation, MB_OK);
 end;
 
-procedure InitializeUninstallProgressForm;
+function InitializeUninstall: Boolean;
 begin
+  Result := True;
   PurgeSettings := False;
-  PurgeCheck := TNewCheckBox.Create(UninstallProgressForm);
-  PurgeCheck.Parent := UninstallProgressForm;
-  PurgeCheck.Caption := 'Also delete my settings';
-  PurgeCheck.Checked := False;
-  PurgeCheck.Left := UninstallProgressForm.StatusLabel.Left;
-  PurgeCheck.Top := UninstallProgressForm.StatusLabel.Top + UninstallProgressForm.StatusLabel.Height + 12;
-  PurgeCheck.Width := UninstallProgressForm.ClientWidth - PurgeCheck.Left * 2;
+  { Silent uninstall keeps settings unless the test switch asks to purge them. }
+  if CompareText(ExpandConstant('{param:PURGESETTINGS|0}'), '1') = 0 then
+    PurgeSettings := True
+  else if not UninstallSilent then
+  begin
+    if MsgBox('Also delete your Suncomm Control Center settings? Your router passwords and preferences will be removed.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      PurgeSettings := True;
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   SettingsDir: String;
 begin
-  if CurUninstallStep = usUninstall then
-  begin
-    { Silent uninstall never shows the checkbox, so settings stay unless asked. }
-    if PurgeCheck <> nil then
-      PurgeSettings := PurgeCheck.Checked
-    else
-      PurgeSettings := False;
-  end;
   if (CurUninstallStep = usPostUninstall) and PurgeSettings then
   begin
-    SettingsDir := ExpandConstant('{userdocs}\..\.config\suncomm-ui');
+    SettingsDir := GetEnv('USERPROFILE') + '\.config\suncomm-ui';
     if DirExists(SettingsDir) then
       DelTree(SettingsDir, True, True, True);
   end;

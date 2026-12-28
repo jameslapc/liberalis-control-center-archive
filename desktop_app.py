@@ -261,6 +261,77 @@ def desktop_page_url(port: int, host: str = "127.0.0.1") -> str:
     return f"http://{host}:{port}/"
 
 
+def fit_window_to_work_area(
+    work_w: int,
+    work_h: int,
+    want_w: int = 1280,
+    want_h: int = 860,
+    min_w: int = 380,
+    min_h: int = 600,
+) -> tuple[int, int, int, int, int, int]:
+    """Return width, height, min_width, min_height, x, y fitted to the work area."""
+    work_w = max(1, int(work_w))
+    work_h = max(1, int(work_h))
+    width = min(want_w, max(1, int(work_w * 0.92)))
+    height = min(want_h, max(1, int(work_h * 0.92)))
+    min_w = min(min_w, width)
+    min_h = min(min_h, height)
+    x = max(0, (work_w - width) // 2)
+    y = max(0, (work_h - height) // 2)
+    return width, height, min_w, min_h, x, y
+
+
+def screen_work_area() -> tuple[int, int]:
+    """Return the primary monitor work area, excluding taskbars and docks."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            class RECT(ctypes.Structure):
+                _fields_ = (
+                    ("left", ctypes.c_long),
+                    ("top", ctypes.c_long),
+                    ("right", ctypes.c_long),
+                    ("bottom", ctypes.c_long),
+                )
+
+            rect = RECT()
+            if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+                return max(1, rect.right - rect.left), max(1, rect.bottom - rect.top)
+        except Exception:
+            pass
+    elif sys.platform == "darwin":
+        try:
+            from AppKit import NSScreen  # type: ignore
+
+            frame = NSScreen.mainScreen().visibleFrame()
+            return max(1, int(frame.size.width)), max(1, int(frame.size.height))
+        except Exception:
+            pass
+    else:
+        try:
+            import gi  # type: ignore
+
+            gi.require_version("Gdk", "3.0")
+            from gi.repository import Gdk  # type: ignore
+
+            display = Gdk.Display.get_default()
+            if display is not None:
+                monitor = display.get_primary_monitor() or display.get_monitor(0)
+                if monitor is not None:
+                    geo = monitor.get_workarea()
+                    return max(1, int(geo.width)), max(1, int(geo.height))
+        except Exception:
+            pass
+    return 1280, 860
+
+
+def desktop_window_geometry() -> tuple[int, int, tuple[int, int], int, int]:
+    work_w, work_h = screen_work_area()
+    width, height, min_w, min_h, x, y = fit_window_to_work_area(work_w, work_h)
+    return width, height, (min_w, min_h), x, y
+
+
 def open_browser_fallback(demo: bool, reason: str) -> int:
     """Serve the app on 127.0.0.1 and open the default browser."""
     import webbrowser
@@ -312,13 +383,16 @@ def main(argv: list[str] | None = None) -> int:
     server, port = start_backend(app)
     try:
         wait_for_backend(port)
+        width, height, min_size, pos_x, pos_y = desktop_window_geometry()
         window = webview.create_window(
             APP_NAME,
             url=desktop_page_url(port),
             js_api=bridge,
-            width=1280,
-            height=860,
-            min_size=(380, 600),
+            width=width,
+            height=height,
+            x=pos_x,
+            y=pos_y,
+            min_size=min_size,
             background_color="#151515",
         )
         bridge._window = window

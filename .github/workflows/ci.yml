@@ -152,8 +152,30 @@ jobs:
           $check = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru
           if ($check.ExitCode -ne 0) { throw "Installed app --check failed with exit $($check.ExitCode)" }
           $uninst = Get-ChildItem $installDir -Filter "unins*.exe" | Select-Object -First 1
-          Start-Process -FilePath $uninst.FullName -ArgumentList @("/VERYSILENT") -Wait
+          $silentUninstall = Start-Process -FilePath $uninst.FullName -ArgumentList @("/VERYSILENT") -Wait -PassThru
+          if ($silentUninstall.ExitCode -ne 0) { throw "Silent uninstall failed with exit $($silentUninstall.ExitCode)" }
           if (-not (Test-Path (Join-Path $settings "config.json"))) { throw "Uninstall removed saved settings" }
+
+          $setupProc = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$installDir") -Wait -PassThru
+          if ($setupProc.ExitCode -ne 0) { throw "Silent reinstall failed with exit $($setupProc.ExitCode)" }
+          $uninst = Get-ChildItem $installDir -Filter "unins*.exe" | Select-Object -First 1
+          $purge = Start-Process -FilePath $uninst.FullName -ArgumentList @("/VERYSILENT","/PURGESETTINGS=1") -Wait -PassThru
+          if ($purge.ExitCode -ne 0) { throw "Purge uninstall failed with exit $($purge.ExitCode)" }
+          if (Test-Path $settings) { throw "Purge uninstall left saved settings" }
+
+      - name: Refuse an overlapping install folder
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-ChildItem dist/release/SuncommControlCenter-Setup-*.exe | Select-Object -First 1
+          $desktop = [Environment]::GetFolderPath("Desktop")
+          $before = @(Get-ChildItem -Force $desktop | Select-Object -ExpandProperty Name)
+          $refused = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$desktop") -Wait -PassThru
+          if ($refused.ExitCode -eq 0) { throw "Setup accepted the Desktop folder" }
+          $after = @(Get-ChildItem -Force $desktop | Select-Object -ExpandProperty Name)
+          if (Compare-Object $before $after) { throw "Setup wrote files into the Desktop folder" }
+          if (Test-Path (Join-Path $desktop "SuncommControlCenter.exe")) { throw "Setup spilled the app onto the Desktop" }
+          if (Test-Path (Join-Path $desktop "unins000.exe")) { throw "Setup spilled the uninstaller onto the Desktop" }
 
   macos-gui:
     name: macOS dmg smoke
