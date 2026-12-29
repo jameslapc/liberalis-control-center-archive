@@ -28,7 +28,7 @@ DefaultGroupName=Suncomm Control Center
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline
 OutputDir=..\..\dist\release
 OutputBaseFilename=SuncommControlCenter-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
@@ -184,6 +184,14 @@ begin
     Result := True;
 end;
 
+procedure ReportWebView2Problem(const Msg: String; const Kind: TMsgBoxType);
+begin
+  { Plain MsgBox waits for a click. Silent setup must not hang, and it must fail. }
+  if WizardSilent then
+    Abort;
+  MsgBox(Msg, Kind, MB_OK);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   SetupPath: String;
@@ -191,22 +199,28 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
+  { CI uses /WEBVIEW2TEST=missing to exercise the silent failure path. }
+  if CompareText(ExpandConstant('{param:WEBVIEW2TEST|}'), 'missing') = 0 then
+  begin
+    ReportWebView2Problem('The Microsoft Edge WebView2 Runtime is missing, and the installer could not find the official bootstrapper. The app will open in your browser if the desktop window cannot start.', mbInformation);
+    Exit;
+  end;
   if WebView2Installed then
     Exit;
   SetupPath := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
   if not FileExists(SetupPath) then
   begin
-    MsgBox('The Microsoft Edge WebView2 Runtime is missing, and the installer could not find the official bootstrapper. The app will open in your browser if the desktop window cannot start.', mbInformation, MB_OK);
+    ReportWebView2Problem('The Microsoft Edge WebView2 Runtime is missing, and the installer could not find the official bootstrapper. The app will open in your browser if the desktop window cannot start.', mbInformation);
     Exit;
   end;
   if CompareText(GetSHA256OfFile(SetupPath), '{#WebView2Sha256}') <> 0 then
   begin
-    MsgBox('The WebView2 bootstrapper checksum did not match. Setup will not run it.', mbError, MB_OK);
+    ReportWebView2Problem('The WebView2 bootstrapper checksum did not match. Setup will not run it.', mbError);
     Exit;
   end;
   { Per-user install: the bootstrapper does not need elevation when Setup is not elevated. }
   if not Exec(SetupPath, '/silent /install', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-    MsgBox('WebView2 Runtime setup could not be started. The app will open in your browser if the desktop window cannot start.', mbInformation, MB_OK);
+    ReportWebView2Problem('WebView2 Runtime setup could not be started. The app will open in your browser if the desktop window cannot start.', mbInformation);
 end;
 
 function InitializeUninstall: Boolean;

@@ -177,6 +177,19 @@ jobs:
           if (Test-Path (Join-Path $desktop "SuncommControlCenter.exe")) { throw "Setup spilled the app onto the Desktop" }
           if (Test-Path (Join-Path $desktop "unins000.exe")) { throw "Setup spilled the uninstaller onto the Desktop" }
 
+      - name: Silent WebView2 failure exits instead of hanging
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-ChildItem dist/release/SuncommControlCenter-Setup-*.exe | Select-Object -First 1
+          $installDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenterWebView2Fail"
+          $proc = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$installDir","/WEBVIEW2TEST=missing") -PassThru
+          if (-not $proc.WaitForExit(120000)) {
+            Stop-Process -Id $proc.Id -Force
+            throw "Silent setup hung on a WebView2 failure"
+          }
+          if ($proc.ExitCode -eq 0) { throw "Silent setup succeeded after a WebView2 failure" }
+
   macos-gui:
     name: macOS dmg smoke
     runs-on: macos-latest
@@ -210,3 +223,20 @@ jobs:
           spctl -a -vv -t exec "/tmp/scc-apps/Suncomm Control Center.app" || true
           "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
           hdiutil detach /tmp/scc-dmg
+
+      - name: Copied-out binary and zip install
+        run: |
+          set -euo pipefail
+          APP="dist/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter"
+          mkdir -p /tmp/scc-outside
+          cp "$APP" /tmp/scc-outside/SuncommControlCenter
+          chmod +x /tmp/scc-outside/SuncommControlCenter
+          /tmp/scc-outside/SuncommControlCenter --check
+          ZIP=$(ls dist/release/SuncommControlCenter-macos-arm64.zip)
+          rm -rf /tmp/scc-zip /tmp/scc-home
+          mkdir -p /tmp/scc-zip /tmp/scc-home
+          unzip -q "$ZIP" -d /tmp/scc-zip
+          HOME=/tmp/scc-home bash /tmp/scc-zip/install.sh
+          INSTALLED="/tmp/scc-home/Library/Application Support/SuncommControlCenter/SuncommControlCenter.bin"
+          test -x "$INSTALLED"
+          "$INSTALLED" --check

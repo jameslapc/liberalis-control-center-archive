@@ -219,7 +219,10 @@
     root.removeAttribute("data-accent");
   }
 
+  let statusPollInFlight = false;
+
   async function refreshStatus() {
+    statusPollInFlight = true;
     try {
       const st = await api("/api/status");
       state.status = st;
@@ -246,6 +249,8 @@
       $("#connState .dot").className = "dot bad";
       $("#connText").textContent = "Backend Error";
       return false;
+    } finally {
+      statusPollInFlight = false;
     }
   }
 
@@ -2175,6 +2180,6 @@
     await waitForBackend(8000);
     navigate(state.view);
     // Recover the sidebar if the first status poll failed, including after a refresh.
-    setInterval(() => { refreshStatus(); }, 2000);
+    setInterval(() => { if (!statusPollInFlight) refreshStatus(); }, 2000);
   })();
 })();

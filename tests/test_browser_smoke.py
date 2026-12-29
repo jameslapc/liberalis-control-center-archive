@@ -331,6 +331,39 @@ class BrowserSmoke(unittest.TestCase):
         self.assertIn("n41", text)
         self.assertEqual(self.errors, [])
 
+    def test_status_poll_skips_while_one_is_in_flight(self):
+        self.page.add_init_script("""
+            const realFetch = window.fetch;
+            window.__statusCount = 0;
+            window.__statusInflight = 0;
+            window.__statusMax = 0;
+            window.fetch = async (url, opts) => {
+                if (String(url).includes('/api/status')) {
+                    window.__statusCount += 1;
+                    window.__statusInflight += 1;
+                    window.__statusMax = Math.max(window.__statusMax, window.__statusInflight);
+                    await new Promise((resolve) => setTimeout(resolve, 2500));
+                    try {
+                        return await realFetch(url, opts);
+                    } finally {
+                        window.__statusInflight -= 1;
+                    }
+                }
+                return realFetch(url, opts);
+            };
+        """)
+        self.page.goto(self.base + "/#overview")
+        self.page.wait_for_function(
+            "() => document.querySelector('#connText') && document.querySelector('#connText').textContent === 'Demo Simulator'",
+            timeout=20000,
+        )
+        self.page.wait_for_timeout(8000)
+        stats = self.page.evaluate("() => ({count: window.__statusCount, max: window.__statusMax})")
+        self.assertEqual(stats["max"], 1, stats)
+        self.assertGreaterEqual(stats["count"], 2, stats)
+        self.assertLessEqual(stats["count"], 6, stats)
+        self.assertEqual(self.errors, [])
+
     def test_network_unknown_passthrough_verdict(self):
         def patch_network(route):
             resp = route.fetch()
