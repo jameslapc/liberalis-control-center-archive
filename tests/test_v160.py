@@ -279,9 +279,15 @@ class TestDiagnosticRedaction(Base):
 class TestEditionHygiene(unittest.TestCase):
     TEXT = (".py", ".js", ".css", ".html", ".json", ".md", ".sh", ".svg", ".txt", "")
 
+    SKIP_PARTS = {".git", "__pycache__", ".pytest_cache", ".venv", "desktop-venv", "dist", "build"}
+
     def files(self):
         for p in ROOT.rglob("*"):
-            if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts and ".pytest_cache" not in p.parts and p.suffix.lower() in self.TEXT:
+            if not p.is_file():
+                continue
+            if self.SKIP_PARTS.intersection(p.parts):
+                continue
+            if p.suffix.lower() in self.TEXT:
                 yield p
 
     def test_no_specific_downstream_router_mentions_anywhere(self):
@@ -290,7 +296,8 @@ class TestEditionHygiene(unittest.TestCase):
             self.assertIsNone(pat.search(p.read_text(encoding="utf-8", errors="ignore")), str(p.relative_to(ROOT)))
 
     def test_no_external_cdn(self):
-        for name in ("index.html", "style.css", "layouts.css", "tokens.css", "app.js", "layouts.js"):
+        for name in ("index.html", "style.css", "layouts.css", "tokens.css", "theme-colors.css",
+                     "app.js", "layouts.js", "theme-colors.js"):
             txt = (STATIC / name).read_text(encoding="utf-8").replace("http://www.w3.org/2000/svg", "")
             self.assertNotIn("https://cdn", txt)
             self.assertNotRegex(txt, r'(src|href)="https?://')
@@ -300,7 +307,8 @@ class TestEditionHygiene(unittest.TestCase):
         branding = json.loads((ROOT / "branding.json").read_text(encoding="utf-8"))
         if branding.get("theme") != "plain":
             self.skipTest("branded edition")
-        pat = re.compile(r"lib" + "eralis|\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|fed" + "ora|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
+        # Distro names such as Fedora are allowed: install hints name supported systems.
+        pat = re.compile(r"lib" + "eralis|\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
         for p in self.files():
             m = pat.search(p.read_text(encoding="utf-8", errors="ignore"))
             self.assertIsNone(m, f"{p.relative_to(ROOT)}: {m.group(0) if m else ''}")
@@ -425,7 +433,7 @@ class TestDynamicSuncommIp(Base):
         # v1.6.2: automated Case B preview is refused server-side.
         prev = self.post("/api/keep/caseb/preview", {})
         self.assertEqual(prev.status, 400)
-        self.assertIn("disabled in v1.6.2", prev.payload["error"])
+        self.assertIn("disabled in this release", prev.payload["error"])
 
     def test_host_via_config_endpoint_and_reset(self):
         self.post("/api/config", {"host": "10.20.30.2"})

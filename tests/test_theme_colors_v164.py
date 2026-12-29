@@ -8,7 +8,9 @@ import os
 import stat
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -203,3 +205,29 @@ class TestThemeColorStaticAndVersion(unittest.TestCase):
         self.assertIn("suncomm_theme_colors", html)
         head = html.split("</head>", 1)[0]
         self.assertIn("suncomm_theme_colors", head)
+
+    def test_http_index_injects_saved_theme_colors(self):
+        tmp = tempfile.TemporaryDirectory()
+        saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
+        ui.CONFIG_DIR = Path(tmp.name)
+        ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
+        ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-backup.json"
+        app = ui.SuncommApp(force_demo=True)
+        ui.dispatch_api(app, "POST", "/api/settings", {"theme_colors": {"merlin": {"dark": {"accent": "#22c55e"}}}})
+        server = ui.ThreadingHTTPServer(("127.0.0.1", 0), ui.make_handler(app))
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            port = server.server_address[1]
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as r:
+                html = r.read().decode("utf-8")
+            self.assertIn("__SCC_THEME_BOOT__", html)
+            self.assertIn("#22c55e", html)
+            self.assertIn("theme-colors.js", html)
+        finally:
+            server.shutdown()
+            server.server_close()
+            app.signal_history.close()
+            for n, v in saved.items():
+                setattr(ui, n, v)
+            tmp.cleanup()

@@ -259,8 +259,9 @@ class TestConfigAndHttpRoutes(unittest.TestCase):
         cfg_resp = json.loads(raw)["config"]
         self.assertTrue(cfg_resp["has_password"])
         self.assertEqual(cfg_resp["password"], "")
-        mode = stat.S_IMODE(os.stat(sc.CONFIG_PATH).st_mode)
-        self.assertEqual(mode, 0o600)
+        if sys.platform != "win32":
+            mode = stat.S_IMODE(os.stat(sc.CONFIG_PATH).st_mode)
+            self.assertEqual(mode, 0o600)
 
 
 
@@ -679,7 +680,8 @@ class TestVpnMappingAndControllerV110(unittest.TestCase):
         self.assertTrue(res["ok"])
         self.assertNotIn("resp", res)
         self.assertTrue(sc.VPN_BACKUP_PATH.exists())
-        self.assertEqual(stat.S_IMODE(os.stat(sc.VPN_BACKUP_PATH).st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(os.stat(sc.VPN_BACKUP_PATH).st_mode), 0o600)
         saved = json.loads(sc.VPN_BACKUP_PATH.read_text())["settings"]
         self.assertEqual(saved["proto"], "l2tp")
         demo = self.app.get_client()

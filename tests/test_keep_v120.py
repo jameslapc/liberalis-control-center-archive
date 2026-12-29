@@ -143,7 +143,8 @@ class TestPassthroughPreflightV120(KeepBase):
         pf = kc.preflight(True)
         self.assertTrue(pf["ok"])
         self.assertTrue(ui.KEEP_BACKUP_PATH.exists())
-        self.assertEqual(stat.S_IMODE(ui.KEEP_BACKUP_PATH.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(ui.KEEP_BACKUP_PATH.stat().st_mode), 0o600)
         # v1.2.2: the address is known to survive passthrough on this router; preflight now says so and mentions the SIM lock.
         self.assertTrue(any("stayed reachable" in w for w in pf["warnings"]))
         self.assertTrue(any("SIM slot is locked" in w for w in pf["warnings"]))
@@ -234,7 +235,8 @@ class TestCaseBV120(KeepBase):
         self.assertNotIn("uci ", script)
         self.assertIn("/tmp/suncomm-keep-backup/network", keepreach.build_case_b_commit_script(plan))
         self.assertIn("[ ! -f /tmp/suncomm-keep-confirmed ]", script)
-        self.assertEqual(subprocess.run(["sh", "-n"], input=script, text=True).returncode, 0)
+        if sys.platform != "win32":
+            self.assertEqual(subprocess.run(["sh", "-n"], input=script, text=True).returncode, 0)
         with self.assertRaises(ValueError):
             keepreach.build_case_b_apply_script(plan, 5)
 
@@ -282,9 +284,11 @@ class TestRedactionV120(KeepBase):
         blob = json.dumps(rep) + ui.KEEP_REPORT_PATH.read_text()
         for secret in (DUMMY_PASSWORD, FAKE_IMEI, FAKE_MAC, FAKE_PUBLIC_V4):
             self.assertNotIn(secret, blob)
-        self.assertEqual(stat.S_IMODE(ui.KEEP_REPORT_PATH.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(ui.KEEP_REPORT_PATH.stat().st_mode), 0o600)
 
 
+@unittest.skipIf(sys.platform == "win32", "POSIX fake ssh scripts")
 class TestSshInspectorV120(unittest.TestCase):
     def test_password_not_on_command_line(self):
         tmp = Path(tempfile.mkdtemp())
@@ -343,6 +347,7 @@ class TestValidationV120(unittest.TestCase):
         self.assertTrue(s["overlap_checked"])
 
 
+@unittest.skipIf(sys.platform == "win32", "Merlin script needs a POSIX sh")
 @unittest.skipUnless(STUBS.is_dir(), "stub commands not available")
 class TestMerlinScriptV120(unittest.TestCase):
     def setUp(self):

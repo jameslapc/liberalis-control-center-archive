@@ -1,0 +1,35 @@
+Suncomm Control Center — third-party notices
+Copyright (C) 2026 jameslapc
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This application is licensed under the GNU General Public License v3.0 or later
+(see LICENSE). The following third-party components are used or bundled.
+
+Python
+  License: Python Software Foundation License
+  https://docs.python.org/3/license.html
+  Standalone release binaries embed a Python runtime via PyInstaller.
+
+pywebview
+  License: BSD 3-Clause
+  https://github.com/r0x0r/pywebview
+  Used for the optional desktop window.
+
+PyInstaller
+  License: GPL-2.0-or-later with the PyInstaller bootloader exception
+  https://www.pyinstaller.org/
+  Used only to build the standalone release binaries. The bootloader exception
+  allows distributing the frozen application under this project's GPL-3.0-or-later
+  license.
+
+Exo 2 font
+  License: SIL Open Font License 1.1
+  Copyright 2013 The Exo 2 Project Authors
+  See OFL.txt (also static/fonts/OFL.txt).
+
+Other Python packages that may be bundled with pywebview / PyInstaller
+  bottle — MIT License
+  proxy_tools — BSD License
+  typing_extensions — PSF License
+
+No third-party code from QModem or LettucePi was used.

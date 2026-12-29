@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Suncomm Control Center
+Comment=Signal, aiming, bands, devices, SIM and passthrough for the Suncomm O8 Ultra
+Exec=SuncommControlCenter
+Icon=suncomm-control-center
+Terminal=false
+Categories=Network;
+Keywords=suncomm;5g;modem;router;

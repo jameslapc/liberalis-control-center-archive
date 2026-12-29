@@ -1,6 +1,6 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tailscale manager for Suncomm Control Center v1.6.2.
+"""Tailscale manager for Suncomm Control Center.
 
 Runs only standard OpenWrt / Tailscale CLI commands on the Suncomm over SSH
 (uname, df, nslookup/wget, opkg, /etc/init.d/tailscale, tailscale ...).

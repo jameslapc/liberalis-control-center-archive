@@ -6,17 +6,30 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import suncomm_ui as ui  # noqa: E402
+
+pytest = __import__("pytest")
+_REQUIRE_BROWSER = os.environ.get("REQUIRE_BROWSER_TESTS") == "1"
+try:
+    from playwright import sync_api
+except Exception as exc:  # pragma: no cover - import path depends on the environment
+    if _REQUIRE_BROWSER:
+        raise RuntimeError(
+            "REQUIRE_BROWSER_TESTS=1 but Playwright/Chromium cannot run: " + str(exc)
+        ) from exc
+    sync_api = pytest.importorskip("playwright.sync_api")
 
 
 def free_port() -> int:
@@ -30,11 +43,15 @@ class ThemeColorBrowser(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.home = tempfile.mkdtemp(prefix="scc-colors-home-")
         cls.port = free_port()
-        env = dict(os.environ, HOME=cls.home, XDG_CONFIG_HOME=str(Path(cls.home) / ".config"))
-        cls.proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "suncomm_ui.py"), "--demo", "--port", str(cls.port)],
-            cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        )
+        # Serve in-process. macOS CI child processes have failed to bind the demo port.
+        cls._saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
+        ui.CONFIG_DIR = Path(cls.home) / ".config" / "suncomm-ui"
+        ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
+        ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-previous.json"
+        cls.app = ui.SuncommApp(force_demo=True)
+        cls.server = ui.ThreadingHTTPServer(("127.0.0.1", cls.port), ui.make_handler(cls.app))
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
         cls.base = f"http://127.0.0.1:{cls.port}"
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -43,16 +60,22 @@ class ThemeColorBrowser(unittest.TestCase):
                     cls.status = json.loads(r.read())
                     break
             except Exception:
-                if cls.proc.poll() is not None:
-                    raise RuntimeError("demo server exited: " + (cls.proc.stdout.read() if cls.proc.stdout else ""))
                 time.sleep(0.2)
         else:
             raise RuntimeError("demo server did not start")
-        cls.pw = sync_playwright().start()
+        cls.pw = sync_api.sync_playwright().start()
         try:
             cls.browser = cls.pw.chromium.launch(headless=True)
-        except Exception:
-            cls.browser = cls.pw.chromium.launch(headless=True, channel="chrome")
+        except Exception as first:
+            try:
+                cls.browser = cls.pw.chromium.launch(headless=True, channel="chrome")
+            except Exception as second:
+                if os.environ.get("REQUIRE_BROWSER_TESTS") == "1":
+                    raise RuntimeError(
+                        "REQUIRE_BROWSER_TESTS=1 but Chromium cannot run: "
+                        + str(first) + " / " + str(second)
+                    ) from second
+                raise
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -60,11 +83,11 @@ class ThemeColorBrowser(unittest.TestCase):
             cls.browser.close()
         finally:
             cls.pw.stop()
-            cls.proc.terminate()
-            try:
-                cls.proc.wait(timeout=5)
-            except Exception:
-                cls.proc.kill()
+            cls.server.shutdown()
+            cls.server.server_close()
+            cls.app.signal_history.close()
+            for n, v in cls._saved.items():
+                setattr(ui, n, v)
 
     def setUp(self) -> None:
         self.ctx = self.browser.new_context(viewport={"width": 1400, "height": 1000})
@@ -197,6 +220,45 @@ class ThemeColorBrowser(unittest.TestCase):
         saved = self.page.evaluate("async () => (await (await fetch('/api/settings')).json())")
         self.assertEqual(saved.get("theme_colors") or {}, {})
         self.assertEqual(self.errors, [])
+
+    def test_picker_opens_on_every_layout(self):
+        names = {
+            "classic": "Classic",
+            "merlin": "Merlin",
+            "glinet": "GL.iNet",
+            "noc": "Signal Wall",
+            "luci": "LuCI",
+        }
+        self.page.goto(self.base + "/#overview")
+        self.page.wait_for_selector("#colorPickerBtn", timeout=10000)
+        for layout, label in names.items():
+            btn = self.page.locator(f'#layoutSwitch button[data-layout="{layout}"]')
+            if btn.count() and btn.first.is_visible():
+                btn.first.click()
+            else:
+                self.page.evaluate(
+                    """(l) => { const b = document.querySelector('[data-layout="' + l + '"]'); if (b) b.click(); }""",
+                    layout,
+                )
+            self.page.wait_for_function(
+                "(l) => document.documentElement.getAttribute('data-layout') === l",
+                arg=layout,
+                timeout=5000,
+            )
+            self.page.click("#colorPickerBtn")
+            self.page.wait_for_selector("#colorPickerPanel", timeout=5000)
+            scope = self.page.locator("#colorPickerScope").inner_text()
+            self.assertIn(label, scope, layout)
+            self.page.keyboard.press("Escape")
+            self.page.wait_for_selector("#colorPickerPanel", state="detached", timeout=5000)
+        self.assertEqual(self.errors, [])
+
+    def test_served_index_injects_saved_colors(self):
+        with urllib.request.urlopen(self.base + "/", timeout=5) as r:
+            html = r.read().decode("utf-8")
+        self.assertIn("__SCC_THEME_BOOT__", html)
+        self.assertIn("theme-colors.js", html)
+        self.assertIn("colorPickerBtn", html)
 
 
 if __name__ == "__main__":
