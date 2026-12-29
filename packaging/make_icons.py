@@ -39,23 +39,30 @@ MUTED = (0xA0, 0xA0, 0xA0, 255)
 ICO_SIZES = (16, 24, 32, 48, 64, 256)
 SMALL_SIZES = {16, 24, 32}
 HICOLOR_SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+# ic04/ic05 must be ARGB. PNG payloads in those slots, and in the legacy
+# icp4/icp5 slots, are drawn as color noise by Finder at 16 and 32 px.
+# Keep the small ARGB chunks first; some Finder paths ignore them at the end.
 ICNS_CHUNKS = (
-    (b"icp4", 16),
-    (b"icp5", 32),
-    (b"icp6", 64),
-    (b"ic07", 128),
-    (b"ic08", 256),
-    (b"ic09", 512),
-    (b"ic10", 1024),
-    (b"ic11", 32),
-    (b"ic12", 64),
-    (b"ic13", 256),
-    (b"ic14", 512),
+    (b"ic04", 16, "argb"),
+    (b"ic05", 32, "argb"),
+    (b"ic11", 32, "png"),
+    (b"ic12", 64, "png"),
+    (b"icp6", 64, "png"),
+    (b"ic07", 128, "png"),
+    (b"ic13", 256, "png"),
+    (b"ic08", 256, "png"),
+    (b"ic09", 512, "png"),
+    (b"ic14", 512, "png"),
+    (b"ic10", 1024, "png"),
 )
 # Inno Setup 6.7 modern wizard image areas at 100/125/150/200% DPI.
 WIZARD_LARGE = ((202, 386), (269, 515), (336, 643), (430, 824))
 WIZARD_SMALL = (58, 77, 97, 124)
 DMG_SIZE = (660, 400)
+# Mid gray so Finder labels stay readable in both appearances:
+# black in light mode, white in dark mode.
+DMG_BG = (0x76, 0x76, 0x78)
+DMG_FOOTER = (0x68, 0x68, 0x6C)
 MAC_TILE = 824
 MAC_CANVAS = 1024
 
@@ -172,10 +179,44 @@ def write_ico(path: Path, pngs: dict[int, Path]) -> None:
     path.write_bytes(struct.pack("<HHH", 0, 1, len(ICO_SIZES)) + b"".join(entries) + b"".join(payloads))
 
 
+def _icns_rle(data: bytes) -> bytes:
+    """ICNS PackBits variant: literals of 1-128, repeats of 3-130."""
+    out = bytearray()
+    i = 0
+    n = len(data)
+    while i < n:
+        run = 1
+        while i + run < n and run < 130 and data[i + run] == data[i]:
+            run += 1
+        if run >= 3:
+            out.append(run + 125)
+            out.append(data[i])
+            i += run
+            continue
+        lit = 1
+        while i + lit < n and lit < 128:
+            if i + lit + 2 < n and data[i + lit] == data[i + lit + 1] == data[i + lit + 2]:
+                break
+            lit += 1
+        out.append(lit - 1)
+        out.extend(data[i : i + lit])
+        i += lit
+    return bytes(out)
+
+
+def argb_payload(png: Path) -> bytes:
+    from PIL import Image
+
+    image = Image.open(png).convert("RGBA")
+    pixels = image.tobytes()
+    channels = (pixels[3::4], pixels[0::4], pixels[1::4], pixels[2::4])
+    return b"ARGB" + b"".join(_icns_rle(channel) for channel in channels)
+
+
 def write_icns(path: Path, pngs: dict[int, Path]) -> None:
     chunks = []
-    for tag, size in ICNS_CHUNKS:
-        data = pngs[size].read_bytes()
+    for tag, size, kind in ICNS_CHUNKS:
+        data = argb_payload(pngs[size]) if kind == "argb" else pngs[size].read_bytes()
         chunks.append(tag + struct.pack(">I", 8 + len(data)) + data)
     body = b"".join(chunks)
     path.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
@@ -278,18 +319,14 @@ def write_wizard_small(path: Path, size: int, icon: Path) -> None:
 def write_dmg_background(path: Path, scale: int, icon: Path) -> None:
     from PIL import Image, ImageDraw
 
+    del icon  # The app icon in the window is the tower mark; no background watermark.
     width, height = DMG_SIZE[0] * scale, DMG_SIZE[1] * scale
-    image = Image.new("RGB", (width, height), BG[:3])
+    image = Image.new("RGB", (width, height), DMG_BG)
     draw = ImageDraw.Draw(image)
     draw.rectangle((0, 0, width, 8 * scale), fill=ACCENT[:3])
-    draw.rectangle((0, height - 18 * scale, width, height), fill=ELEV[:3])
-    # Soft watermark of the mark, kept away from the Finder icon slots.
-    mark = Image.open(icon).convert("RGBA").resize((72 * scale, 72 * scale), Image.Resampling.LANCZOS)
-    faded = mark.copy()
-    faded.putalpha(faded.split()[-1].point(lambda value: int(value * 0.22)))
-    image.paste(faded, (24 * scale, 20 * scale), faded)
-    # Arrow from the app slot toward Applications.
-    y = 210 * scale
+    draw.rectangle((0, height - 18 * scale, width, height), fill=DMG_FOOTER)
+    # Arrow from the app slot toward Applications, level with the icon centers.
+    y = 200 * scale
     x0 = 250 * scale
     x1 = 410 * scale
     draw.line((x0, y, x1, y), fill=ACCENT_STRONG[:3], width=max(4, 6 * scale))
@@ -396,7 +433,12 @@ def generate() -> None:
 
     one = Image.open(MACOS_DIR / "dmg-background.png").convert("RGB")
     two = Image.open(MACOS_DIR / "dmg-background@2x.png").convert("RGB")
-    one.save(MACOS_DIR / "dmg-background.tiff", save_all=True, append_images=[two])
+    one.save(
+        MACOS_DIR / "dmg-background.tiff",
+        save_all=True,
+        append_images=[two],
+        dpi=(72, 72),
+    )
 
     shutil.rmtree(work)
     print(f"Wrote icons from {SOURCE_SVG.name}")

@@ -27,14 +27,15 @@ symlinks = {"Applications": "/Applications"}
 icon = os.environ["SUNCOMM_DMG_VOLUME_ICON"]
 background = os.environ["SUNCOMM_DMG_BACKGROUND"]
 
-# Window size is in points and matches the 660x400 background plus title bar.
-window_rect = ((200, 120), (660, 428))
+# window_rect height is the full Finder frame. The CI runner title bar is 32 pt,
+# so a 660x400 background needs a 432 pt window or the icon view scrolls.
+window_rect = ((200, 120), (660, 432))
 default_view = "icon-view"
 icon_size = 128
 text_size = 13
 icon_locations = {
-    APP_NAME: (160, 210),
-    "Applications": (500, 210),
+    APP_NAME: (160, 200),
+    "Applications": (500, 200),
 }
 # Do not hide the .app extension: that writes FinderInfo onto the signed bundle
 # and breaks codesign --verify --deep --strict.

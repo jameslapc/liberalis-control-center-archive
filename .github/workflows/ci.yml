@@ -270,15 +270,24 @@ jobs:
           hdiutil detach /tmp/scc-dmg
 
       - name: Capture macOS DMG window screenshot
-        continue-on-error: true
         run: |
           set -euo pipefail
           DMG=$(ls dist/release/SuncommControlCenter-*-macos-arm64.dmg)
           mkdir -p dist/screenshots
-          open "$DMG"
-          sleep 4
-          screencapture -x dist/screenshots/macos_dmg_window.png
-          hdiutil detach "/Volumes/Suncomm Control Center" || true
+          capture_appearance() {
+            local dest="$1"
+            local dark="$2"
+            osascript -e "tell application \"System Events\" to tell appearance preferences to set dark mode to ${dark}"
+            sleep 2
+            open "$DMG"
+            sleep 5
+            screencapture -x "$dest"
+            test -s "$dest"
+            hdiutil detach "/Volumes/Suncomm Control Center" || true
+            sleep 1
+          }
+          capture_appearance dist/screenshots/macos_dmg_window_light.png false
+          capture_appearance dist/screenshots/macos_dmg_window_dark.png true
 
       - name: Upload macOS branding screenshots
         if: always()

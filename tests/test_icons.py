@@ -33,20 +33,52 @@ def ico_sizes(path: Path) -> set[int]:
     return sizes
 
 
-def icns_types(path: Path) -> set[bytes]:
+def icns_chunks(path: Path) -> list[tuple[bytes, bytes]]:
     data = path.read_bytes()
     if data[:4] != b"icns":
         raise AssertionError(f"{path} is not an ICNS")
     offset = 8
-    tags = set()
+    chunks = []
     while offset + 8 <= len(data):
         tag = data[offset : offset + 4]
         length = struct.unpack(">I", data[offset + 4 : offset + 8])[0]
-        if length < 8:
+        if length < 8 or offset + length > len(data):
             raise AssertionError(f"{path} has a truncated chunk")
-        tags.add(tag)
+        chunks.append((tag, data[offset + 8 : offset + length]))
         offset += length
-    return tags
+    return chunks
+
+
+def icns_types(path: Path) -> set[bytes]:
+    return {tag for tag, _payload in icns_chunks(path)}
+
+
+def argb_size(payload: bytes) -> tuple[int, int]:
+    if payload[:4] != b"ARGB":
+        raise AssertionError("small ICNS chunk is not ARGB")
+    for size in (16, 32):
+        try:
+            offset = 4
+            pixels = size * size
+            for _channel in range(4):
+                decoded = bytearray()
+                while len(decoded) < pixels:
+                    control = payload[offset]
+                    offset += 1
+                    if control >= 0x80:
+                        decoded.extend(bytes([payload[offset]]) * (control - 125))
+                        offset += 1
+                    else:
+                        count = control + 1
+                        decoded.extend(payload[offset : offset + count])
+                        offset += count
+                if len(decoded) != pixels:
+                    raise AssertionError("channel overrun")
+            if offset == len(payload):
+                return size, size
+        except (AssertionError, IndexError):
+            continue
+    raise AssertionError("ARGB payload did not decode as 16x16 or 32x32")
 
 
 def bmp_size(path: Path) -> tuple[int, int]:
@@ -80,8 +112,15 @@ class TestIconAssets(unittest.TestCase):
         path = ICONS / "suncomm-control-center.icns"
         self.assertTrue(path.is_file())
         tags = icns_types(path)
-        for tag in (b"icp4", b"icp5", b"icp6", b"ic07", b"ic08", b"ic09", b"ic10", b"ic11", b"ic12", b"ic13", b"ic14"):
+        for tag in (b"ic04", b"ic05", b"icp6", b"ic07", b"ic08", b"ic09", b"ic10", b"ic11", b"ic12", b"ic13", b"ic14"):
             self.assertIn(tag, tags)
+        self.assertNotIn(b"icp4", tags)
+        self.assertNotIn(b"icp5", tags)
+        chunks = dict(icns_chunks(path))
+        self.assertEqual(argb_size(chunks[b"ic04"]), (16, 16))
+        self.assertEqual(argb_size(chunks[b"ic05"]), (32, 32))
+        # Finder uses the first matching small representation for the volume icon.
+        self.assertEqual([tag for tag, _payload in icns_chunks(path)[:2]], [b"ic04", b"ic05"])
 
     def test_linux_hicolor_pngs_and_scalable_svg(self):
         hicolor = ICONS / "linux" / "hicolor"
@@ -131,6 +170,17 @@ class TestIconAssets(unittest.TestCase):
         self.assertIn("Applications", settings)
         self.assertNotIn("Path(__file__)", settings)
         self.assertIn("SUNCOMM_DMG_APP", settings)
+        self.assertIn("window_rect = ((200, 120), (660, 432))", settings)
+        self.assertIn("(160, 200)", settings)
+        self.assertIn("(500, 200)", settings)
+        maker = (ROOT / "packaging" / "make_icons.py").read_text(encoding="utf-8")
+        self.assertIn("DMG_BG = (0x76, 0x76, 0x78)", maker)
+        self.assertNotIn("Soft watermark", maker)
+        self.assertNotIn("faded", maker)
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        self.assertIn("macos_dmg_window_light.png", ci)
+        self.assertIn("macos_dmg_window_dark.png", ci)
+        self.assertIn("set dark mode to", ci)
 
 
 if __name__ == "__main__":
