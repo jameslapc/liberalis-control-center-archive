@@ -186,6 +186,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("appimage-extract-and-run", ci)
         self.assertIn("hdiutil", ci)
         self.assertIn("codesign --verify --deep --strict", ci)
+        self.assertIn(".background.tiff", ci)
         self.assertIn("spctl -a -vv -t exec", ci)
         self.assertIn("python -m pytest -q", ci)
         build = (ROOT / "packaging" / "build.py").read_text(encoding="utf-8")

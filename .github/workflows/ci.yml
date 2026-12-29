@@ -253,13 +253,15 @@ jobs:
           DMG=$(ls dist/release/SuncommControlCenter-*-macos-arm64.dmg)
           mkdir -p /tmp/scc-dmg /tmp/scc-apps
           hdiutil attach -nobrowse -mountpoint /tmp/scc-dmg "$DMG"
+          ls -la /tmp/scc-dmg
           test -f /tmp/scc-dmg/LICENSE
           test -f /tmp/scc-dmg/OFL.txt
           test -f /tmp/scc-dmg/THIRD_PARTY_NOTICES.txt
           test -L /tmp/scc-dmg/Applications
           test -f /tmp/scc-dmg/.DS_Store
           test -e /tmp/scc-dmg/.VolumeIcon.icns
-          test -d /tmp/scc-dmg/.background
+          # dmgbuild stores a TIFF background as .background.tiff at the volume root.
+          test -f /tmp/scc-dmg/.background.tiff
           cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
           codesign --verify --deep --strict "/tmp/scc-dmg/Suncomm Control Center.app"
           codesign --verify --deep --strict "/tmp/scc-apps/Suncomm Control Center.app"
