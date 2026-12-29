@@ -254,6 +254,10 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertNotIn("curl -fsSL https://github.com/jameslapc/suncomm-control-center/releases/latest/download/install.sh", install_sh)
         readme_txt = (ROOT / "README.txt").read_text(encoding="utf-8")
         self.assertNotIn("releases/latest/download/install.sh", readme_txt)
+        for rel in ("CHANGELOG.md", "docs/source-install.md"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("releases/latest/download/install.sh", text)
+            self.assertNotIn("curl -fsSL", text)
         self.assertIn("git clone", md)
         self.assertLess(md.find("## Download and install"), md.find("## Advanced: install from source"))
         self.assertLess(md.find("## Download and install"), md.find("git clone"))
@@ -271,7 +275,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("arm64", md)
 
 
-@unittest.skipIf(sys.platform == "win32", "Unix installer tests")
+@unittest.skipIf(sys.platform == "win32", "POSIX-only: install.sh Unix installer tests need bash, a home directory layout, and Unix file modes")
 class TestUnixInstallerBehavior(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile_mod.TemporaryDirectory()

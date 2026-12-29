@@ -17,7 +17,6 @@ if str(ROOT) not in sys.path:
 
 import keepreach
 import suncomm_ui as ui
-import tailscale_manager as tm
 import v15_features as v15
 
 
@@ -58,22 +57,22 @@ class TestMustFix1DoubleDollar(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- Must-fix 2
-class TestMustFix2SshPassthroughUnknown(Base):
-    def test_ssh_unknown_passthrough_is_not_off(self):
-        ssh = mock.Mock(spec=ui.SuncommSshClient)
-        ssh.get_network.return_value = {"ports": [], "ip_passthrough": {"enabled": None}}
+class TestMustFix2PassthroughUnknown(Base):
+    def test_unknown_passthrough_is_not_off(self):
+        client = mock.Mock()
+        client.get_network.return_value = {"ports": [], "ip_passthrough": {"enabled": None}}
         kc = ui.KeepController(self.app)
-        with mock.patch.object(kc, "_client", return_value=ssh):
+        with mock.patch.object(kc, "_client", return_value=client):
             raw, err = kc.read_ipmode()
         self.assertIsNone(raw)
-        self.assertIn("not available", err)
+        self.assertIn("could not be read", err)
 
-    def test_ssh_known_passthrough_still_reported(self):
-        ssh = mock.Mock(spec=ui.SuncommSshClient)
+    def test_known_passthrough_still_reported(self):
+        client = mock.Mock()
         kc = ui.KeepController(self.app)
         for enabled, want in ((True, "1"), (False, "0")):
-            ssh.get_network.return_value = {"ip_passthrough": {"enabled": enabled}}
-            with mock.patch.object(kc, "_client", return_value=ssh):
+            client.get_network.return_value = {"ip_passthrough": {"enabled": enabled}}
+            with mock.patch.object(kc, "_client", return_value=client):
                 raw, err = kc.read_ipmode()
             self.assertEqual(raw, {"ipmode": want})
             self.assertIsNone(err)
@@ -144,42 +143,6 @@ class TestMustFix4BandReadback(unittest.TestCase):
         self.assertFalse(res["confirmed"])
         self.assertIn("not confirmed", res["error"])
 
-    def _ssh(self, nr_read, lte_read="2:66", mode_read="AUTO", fail_read=False):
-        c = ui.SuncommSshClient("192.168.88.1")
-        state = {"wrote": False}
-
-        def at_cmd(cmd, timeout=18.0):
-            if "," in cmd and "QNWPREFCFG" in cmd:
-                state["wrote"] = True
-                return "OK"
-            if fail_read and state["wrote"]:
-                raise TimeoutError("ssh readback timed out")
-            if "nr5g_band" in cmd:
-                return '+QNWPREFCFG: "nr5g_band",%s\r\nOK' % nr_read
-            if "lte_band" in cmd:
-                return '+QNWPREFCFG: "lte_band",%s\r\nOK' % lte_read
-            if "mode_pref" in cmd:
-                return '+QNWPREFCFG: "mode_pref",%s\r\nOK' % mode_read
-            return "OK"
-        c.at_cmd = at_cmd
-        return c
-
-    def test_ssh_readback_disagrees_reports_error(self):
-        res = self._ssh(nr_read="71").set_bands(nr5g_bands=[41])
-        self.assertFalse(res["ok"])
-        self.assertIn("n71", res["error"])
-
-    def test_ssh_readback_matches_ok(self):
-        res = self._ssh(nr_read="41:77", mode_read="NR5G").set_bands(nr5g_bands=[77, 41], perl="NR5G-SA")
-        self.assertTrue(res["ok"], res)
-        self.assertTrue(res["confirmed"])
-
-    def test_ssh_readback_failure_is_not_confirmed(self):
-        res = self._ssh(nr_read="41", fail_read=True).set_bands(nr5g_bands=[41])
-        self.assertFalse(res["ok"])
-        self.assertFalse(res["confirmed"])
-        self.assertIn("not confirmed", res["error"])
-
 
 # ---------------------------------------------------------------- Must-fix 5
 class TestMustFix5RadioBounceRecovery(unittest.TestCase):
@@ -202,13 +165,6 @@ class TestMustFix5RadioBounceRecovery(unittest.TestCase):
 
     def test_wapi_cfun0_timeout_still_runs_cfun1(self):
         res, seen = self._run(ui.SuncommWapiClient("192.168.88.1", 80, "pw"), TimeoutError("timed out"))
-        self.assertIn("AT+CFUN=1", seen)
-        self.assertIn("AT+CFUN?", seen)
-        self.assertTrue(res["ok"], res)
-        self.assertIn("AT+CFUN=0", res.get("note", ""))
-
-    def test_ssh_cfun0_timeout_still_runs_cfun1(self):
-        res, seen = self._run(ui.SuncommSshClient("192.168.88.1"), TimeoutError("timed out"))
         self.assertIn("AT+CFUN=1", seen)
         self.assertIn("AT+CFUN?", seen)
         self.assertTrue(res["ok"], res)
@@ -297,7 +253,7 @@ class TestShouldFix4And5Headers(unittest.TestCase):
     def test_spdx_headers_present(self):
         files = ["wgconf.py", "static/app.js", "static/layouts.js", "run.sh", "install-desktop.sh",
                  "uninstall-desktop.sh", "SuncommControlCenter", "desktop_app.py", "suncomm_ui.py",
-                 "keepreach.py", "v15_features.py", "tailscale_manager.py"]
+                 "keepreach.py", "v15_features.py"]
         for rel in files:
             head = "\n".join((ROOT / rel).read_text(encoding="utf-8").splitlines()[:6])
             self.assertIn("SPDX-License-Identifier: GPL-3.0-or-later", head, rel)
@@ -311,32 +267,22 @@ class TestShouldFix4And5Headers(unittest.TestCase):
         self.assertIn("Copyright (C) 2026 jameslapc", script[:300])
 
 
-class TestShouldFix6And7Tailscale(unittest.TestCase):
-    def test_cgnat_subnet_rejected_rfc1918_allowed(self):
-        for bad in ("100.64.0.0/10", "100.64.1.0/24", "100.100.0.0/16"):
-            with self.assertRaises(ValueError):
-                tm.validate_subnet(bad)
-        for good in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "192.168.88.0/24"):
-            self.assertEqual(tm.validate_subnet(good), good)
-
-    def test_authkey_trap_covers_signals(self):
-        src = (ROOT / "tailscale_manager.py").read_text(encoding="utf-8")
-        self.assertIn("trap 'rm -f /tmp/suncomm-ts-authkey' EXIT HUP INT TERM", src)
-
-
 class TestReadmeAndVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.3")
+        self.assertEqual(ui.APP_VERSION, "1.7.1")
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
-        heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        heads = [ln for ln in changelog.splitlines() if ln.startswith("## ")]
         self.assertIn("## New in v1.6", heads)
         self.assertIn("## New in v1.6.1", heads)
         self.assertIn("## New in v1.6.2", heads)
+        self.assertIn("## New in v1.7.0", heads)
+        self.assertIn("## New in v1.7.1", heads)
+        self.assertIn("Tailscale setup was removed", changelog)
         self.assertEqual(sum(1 for h in heads if "v1.6.1" in h), 1)
-        self.assertIn("- **LuCI:**", md)
-        self.assertIn("LuCI arrived in v1.5", md)
+        self.assertIn("LuCI", md)
         self.assertIn("*(preview only, not active)*", md)
         self.assertIn("Created and directed by jameslapc.\nCode written with Grok (xAI). Code review and security testing with Claude (Anthropic).", md)
         self.assertIn("not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic.", md)

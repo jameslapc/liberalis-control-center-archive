@@ -1,5 +1,4 @@
-"""v1.6.0 tests: unified Passthrough tab, guarded Tailscale tab, demo flow,
-auth-key hygiene, diagnostic redaction, and edition leak checks."""
+"""v1.6.0 tests: unified Passthrough tab, diagnostic redaction, and edition leak checks."""
 import json
 import re
 import sys
@@ -12,12 +11,10 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
 import suncomm_ui as ui  # noqa: E402
-import tailscale_manager as tsm  # noqa: E402
 import v15_features as v15  # noqa: E402
 
 STATIC = ROOT / "static"
 LAYOUTS = ("classic", "merlin", "glinet", "noc", "luci")
-SECRET_KEY = "tskey-auth-kVerySecret123_abc-XYZ"
 
 
 class Base(unittest.TestCase):
@@ -47,21 +44,21 @@ class Base(unittest.TestCase):
 
 class TestVersionAndPassthroughTab(Base):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.3")
-        self.assertEqual(self.get("/api/status").payload["version"], "1.6.3")
+        self.assertEqual(ui.APP_VERSION, "1.7.1")
+        self.assertEqual(self.get("/api/status").payload["version"], "1.7.1")
 
     def test_unified_passthrough_tab_replaces_keep_nav(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
         nav = html.split('<nav class="nav" id="nav">', 1)[1].split("</nav>", 1)[0]
         views = re.findall(r'data-view="(\w+)"', nav)
         self.assertIn("passthrough", views)
-        self.assertIn("tailscale", views)
+        self.assertNotIn("tailscale", views)
         self.assertNotIn("keep", views)
         self.assertNotIn("Keep Suncomm Reachable", nav)
         self.assertRegex(nav, r'data-view="passthrough"><svg><use href="#i-passthrough"/></svg><span>Passthrough</span>')
-        self.assertRegex(nav, r'data-view="tailscale"><svg><use href="#i-tailscale"/></svg><span>Tailscale</span>')
         self.assertIn('id="i-passthrough"', html)
-        self.assertIn('id="i-tailscale"', html)
+        self.assertNotIn('id="i-tailscale"', html)
+        self.assertNotIn('data-view="tailscale"', html)
         # One shared nav serves all five layouts.
         layouts_js = (STATIC / "layouts.js").read_text(encoding="utf-8")
         for lay in LAYOUTS:
@@ -77,7 +74,8 @@ class TestVersionAndPassthroughTab(Base):
         self.assertNotIn('href="#keep"', js)
         self.assertNotIn("Keep Suncomm Reachable page", js)
         self.assertIn('passthrough: "Passthrough', js)
-        self.assertIn("renderTailscale", js)
+        self.assertNotIn("renderTailscale", js)
+        self.assertNotIn("/api/tailscale", js)
 
     def test_reachability_section_folded_into_passthrough(self):
         js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -98,153 +96,6 @@ class TestVersionAndPassthroughTab(Base):
         self.assertTrue(p.payload["warnings"])
 
 
-class TestTailscalePreflight(Base):
-    def checks(self):
-        pre = self.get("/api/tailscale/preflight").payload
-        return pre, {c["id"]: c for c in pre["checks"]}
-
-    def test_default_preflight_passes(self):
-        pre, c = self.checks()
-        self.assertEqual(set(c), {"arch", "flash", "ram", "tun", "internet"})
-        self.assertTrue(pre["install_allowed"])
-        self.assertEqual(pre["min_overlay_free_mb"], 25)
-
-    def test_low_flash_blocks_install(self):
-        self.post("/api/tailscale/demo-setup", {"overlay_free_mb": 18})
-        pre, c = self.checks()
-        self.assertEqual(c["flash"]["state"], "block")
-        self.assertIn("25 MB", c["flash"]["detail"])
-        self.assertIn("soft-brick", c["flash"]["detail"])
-        self.assertFalse(pre["install_allowed"])
-        r = self.post("/api/tailscale/install", {})
-        self.assertEqual(r.status, 409)
-        self.assertFalse(self.app.tailscale.demo.installed)
-        self.assertNotIn("opkg install tailscale", " ".join(x for x in self.app.tailscale.demo.commands if "@@ARCH@@" not in x))
-
-    def test_flash_boundary_25mb(self):
-        self.post("/api/tailscale/demo-setup", {"overlay_free_mb": 25})
-        self.assertTrue(self.get("/api/tailscale/preflight").payload["install_allowed"])
-        self.post("/api/tailscale/demo-setup", {"overlay_free_mb": 24.9})
-        self.assertFalse(self.get("/api/tailscale/preflight").payload["install_allowed"])
-
-    def test_unknown_arch_blocks(self):
-        self.post("/api/tailscale/demo-setup", {"arch": "mips"})
-        pre, c = self.checks()
-        self.assertEqual(c["arch"]["state"], "block")
-        self.assertFalse(pre["install_allowed"])
-        self.assertEqual(self.post("/api/tailscale/install", {}).status, 409)
-        for arch in ("aarch64", "armv7l", "x86_64"):
-            self.post("/api/tailscale/demo-setup", {"arch": arch})
-            self.assertTrue(self.get("/api/tailscale/preflight").payload["install_allowed"], arch)
-
-    def test_no_internet_blocks(self):
-        self.post("/api/tailscale/demo-setup", {"internet": False})
-        pre, c = self.checks()
-        self.assertEqual(c["internet"]["state"], "block")
-        self.assertFalse(pre["install_allowed"])
-
-    def test_passthrough_warning_flag(self):
-        self.assertFalse(self.get("/api/tailscale/preflight").payload["passthrough_banner"])
-        self.set_passthrough(True)
-        pre = self.get("/api/tailscale/preflight").payload
-        self.assertTrue(pre["passthrough_on"])
-        self.assertTrue(pre["passthrough_banner"])
-        self.assertIn("does not route the home LAN", pre["passthrough_banner_text"])
-        self.assertIn("192.168.88.1", pre["passthrough_banner_text"])
-        self.assertIn("downstream router", pre["passthrough_banner_text"])
-        self.assertTrue(self.get("/api/tailscale/status").payload["preflight"]["passthrough_banner"])
-
-    def test_df_parser(self):
-        txt = "Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/ubi0_1 131072 40000 20480 66% /overlay\n"
-        self.assertEqual(tsm.parse_df_available_kb(txt), 20480)
-        self.assertIsNone(tsm.parse_df_available_kb(""))
-
-
-class TestTailscaleDemoFlow(Base):
-    def test_full_flow_login_url(self):
-        st = self.get("/api/tailscale/status").payload
-        self.assertFalse(st["installed"])
-        self.assertEqual(st["backend_state"], "NotInstalled")
-        dry = self.post("/api/tailscale/install", {"dry_run": True}).payload
-        self.assertEqual(dry["commands"], ["opkg update", "opkg install tailscale"])
-        self.assertFalse(self.app.tailscale.demo.installed)
-        inst = self.post("/api/tailscale/install", {}).payload
-        self.assertTrue(inst["installed"])
-        self.assertIn("opkg", inst["output"])
-        up = self.post("/api/tailscale/up", {"method": "login_url"}).payload
-        self.assertTrue(up["login_url"].startswith("https://login.tailscale.com/"))
-        self.assertEqual(up["status"]["login_url"], up["login_url"])
-        self.assertFalse(up["status"]["logged_in"])
-        self.app.tailscale.demo.run("DEMO_COMPLETE_LOGIN")
-        st = self.get("/api/tailscale/status").payload
-        self.assertTrue(st["logged_in"])
-        self.assertTrue(st["service_running"])
-        self.assertEqual(st["backend_state"], "Running")
-        self.assertRegex(st["tailscale_ip"], r"^100\.")
-        self.assertTrue(st["magicdns"])
-        self.assertEqual(self.post("/api/tailscale/down", {}).status, 400)
-        down = self.post("/api/tailscale/down", {"confirm": True}).payload
-        self.assertEqual(down["status"]["backend_state"], "Stopped")
-        self.assertEqual(self.post("/api/tailscale/logout", {}).status, 400)
-        out = self.post("/api/tailscale/logout", {"confirm": True}).payload
-        self.assertFalse(out["status"]["logged_in"])
-        self.assertEqual(out["status"]["tailscale_ip"], "")
-
-    def test_options_defaults_and_subnet(self):
-        self.post("/api/tailscale/install", {})
-        self.post("/api/tailscale/up", {"method": "login_url", "advertise_enabled": True, "advertise_subnet": "192.168.88.0/24",
-                                        "start_on_boot": False})
-        cmds = "\n".join(self.app.tailscale.demo.commands)
-        self.assertIn("--accept-dns=false --accept-routes=false", cmds)
-        self.assertIn("--advertise-routes=192.168.88.0/24", cmds)
-        self.assertIn("/etc/init.d/tailscale disable", cmds)
-        st = self.get("/api/tailscale/status").payload
-        self.assertEqual(st["subnet_routes"], ["192.168.88.0/24"])
-        self.assertFalse(st["start_on_boot"])
-        bad = self.post("/api/tailscale/up", {"method": "login_url", "advertise_enabled": True, "advertise_subnet": "nope; reboot"})
-        self.assertEqual(bad.status, 400)
-
-    def test_subnet_warning_when_passthrough_on(self):
-        self.set_passthrough(True)
-        self.post("/api/tailscale/install", {})
-        r = self.post("/api/tailscale/up", {"method": "login_url", "advertise_enabled": True, "advertise_subnet": "192.168.1.0/24"}).payload
-        self.assertIn("Passthrough is ON", r["warning"])
-
-    def test_auth_key_never_echoed_or_stored(self):
-        self.post("/api/tailscale/install", {})
-        r = self.post("/api/tailscale/up", {"method": "auth_key", "auth_key": SECRET_KEY})
-        self.assertEqual(r.status, 200)
-        self.assertTrue(r.payload["status"]["logged_in"])
-        blob = json.dumps(r.payload)
-        self.assertNotIn(SECRET_KEY, blob)
-        self.assertNotIn("VerySecret", blob)
-        for path in ("/api/tailscale/status", "/api/config", "/api/settings", "/api/diagnostics/preview"):
-            self.assertNotIn("VerySecret", json.dumps(self.get(path).payload), path)
-        bad = self.post("/api/tailscale/up", {"method": "auth_key", "auth_key": "tskey-auth-bad;reboot VerySecret"})
-        self.assertEqual(bad.status, 400)
-        self.assertNotIn("VerySecret", json.dumps(bad.payload))
-        inj = self.post("/api/tailscale/up", {"method": "auth_key", "auth_key": "$(touch /tmp/x)VerySecret"})
-        self.assertEqual(inj.status, 400)
-        for p in Path(self.tmp.name).rglob("*"):
-            if p.is_file():
-                self.assertNotIn("VerySecret", p.read_text(errors="ignore"), str(p))
-        self.assertNotIn("VerySecret", "\n".join(self.app.tailscale.demo.commands))
-        cmds = "\n".join(self.app.tailscale.demo.commands)
-        self.assertIn("--auth-key=file:/tmp/suncomm-ts-authkey", cmds)
-        self.assertIn("rm -f /tmp/suncomm-ts-authkey", cmds)
-
-    def test_join_requires_install(self):
-        self.assertEqual(self.post("/api/tailscale/up", {"method": "login_url"}).status, 409)
-
-    def test_demo_setup_rejected_outside_demo(self):
-        self.app.cfg["mode"] = "wapi"
-        try:
-            with self.assertRaises(tsm.TailscaleError):
-                self.app.tailscale.demo_setup({"reset": True})
-        finally:
-            self.app.cfg["mode"] = "demo"
-
-
 class TestDiagnosticRedaction(Base):
     def test_redacts_tskey_and_cgnat(self):
         text = "auth tskey-auth-abc123_DEF-xyz and tskey-api-QQQ node 100.64.0.1 peer 100.101.102.103 end 100.127.255.254 lan 192.168.88.1"
@@ -256,24 +107,6 @@ class TestDiagnosticRedaction(Base):
         obj = v15._sanitize_obj({"note": "tskey-auth-zzz111", "tailscale_ip": "100.90.1.2"}, [])
         self.assertNotIn("tskey-", json.dumps(obj))
         self.assertNotIn("100.90.1.2", json.dumps(obj))
-
-    def test_exports_redact_tailscale_details(self):
-        self.post("/api/tailscale/install", {})
-        self.post("/api/tailscale/up", {"method": "auth_key", "auth_key": SECRET_KEY})
-        diag = self.get("/api/diagnostics/preview").payload
-        js = json.dumps(diag["json"])
-        md = diag["markdown"]
-        self.assertIn("tailscale", diag["json"])
-        self.assertNotIn("100.101.102.103", js)
-        self.assertIn("[REDACTED-TAILSCALE-IP]", js)
-        self.assertNotIn("VerySecret", js + md)
-        for path in ("/api/diagnostics/export.json", "/api/diagnostics/export.md"):
-            rep = self.get(path)
-            raw = rep.raw if rep.raw is not None else json.dumps(rep.payload)
-            if isinstance(raw, bytes):
-                raw = raw.decode()
-            self.assertNotIn("100.101.102.103", raw, path)
-            self.assertNotIn("tskey-auth-k", raw, path)
 
 
 class TestEditionHygiene(unittest.TestCase):
@@ -307,7 +140,8 @@ class TestEditionHygiene(unittest.TestCase):
         if branding.get("theme") != "plain":
             self.skipTest("branded edition")
         # Distro names such as Fedora are allowed: install hints name supported systems.
-        pat = re.compile(r"lib" + "eralis|\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
+        # The public product name is Liberalis Control Center, so that word is allowed.
+        pat = re.compile(r"\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
         for p in self.files():
             m = pat.search(p.read_text(encoding="utf-8", errors="ignore"))
             self.assertIsNone(m, f"{p.relative_to(ROOT)}: {m.group(0) if m else ''}")
@@ -397,10 +231,6 @@ class TestDynamicSuncommIp(Base):
         self.assertEqual(net["ip_passthrough"]["lan_ip"], "192.168.50.1")
         ov = self.get("/api/overview").payload
         self.assertEqual(ov["host"], "192.168.50.1 (Demo)")
-        for path in ("/api/tailscale/status", "/api/tailscale/preflight"):
-            ts = self.get(path).payload
-            self.assertEqual(ts["default_subnet"], "192.168.50.0/24", path)
-            self.assertEqual(ts["mgmt_ip"], "192.168.50.1", path)
         keep = self.get("/api/keep").payload
         self.assertEqual(keep["mgmt_ip"], "192.168.50.1")
         self.assertEqual(keep["asus_secondary"], "192.168.50.2")
@@ -440,14 +270,6 @@ class TestDynamicSuncommIp(Base):
         self.assertEqual(keep["mgmt_ip"], "10.20.30.2")
         self.assertEqual(keep["asus_secondary"], "10.20.30.254")
         self.post("/api/settings", {"host": "192.168.88.1"})
-        self.assertEqual(self.get("/api/tailscale/status").payload["default_subnet"], "192.168.88.0/24")
-
-    def test_tailscale_default_advertised_subnet_follows_host(self):
-        self.post("/api/settings", {"host": "192.168.50.1"})
-        self.post("/api/tailscale/install", {})
-        r = self.post("/api/tailscale/up", {"method": "login_url", "advertise_enabled": True, "advertise_subnet": ""})
-        self.assertEqual(r.status, 200, r.payload)
-        self.assertIn("--advertise-routes=192.168.50.0/24", "\n".join(self.app.tailscale.demo.commands))
 
     def test_frontend_snippets_are_dynamic(self):
         js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -461,8 +283,6 @@ class TestDynamicSuncommIp(Base):
             self.assertIn(needle, builder)
         self.assertNotIn("192.168.88.1 goes away", js)
         self.assertNotIn("until 192.168.88.1 answers", js)
-        self.assertIn("tsDefaultSubnet", js)
-        self.assertIn("subnetEdited", js)
 
     def test_frontend_helper_matches_python(self):
         import shutil
