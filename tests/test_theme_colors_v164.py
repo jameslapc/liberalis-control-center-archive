@@ -118,8 +118,9 @@ class TestThemeColorPersistenceAndReset(Base):
     def test_overrides_persist_with_config_permissions(self):
         self.post({"theme_colors": {"glinet": {"dark": {"ok": "#00aa55", "warn": "#cc8800", "bad": "#cc2233"}}}})
         self.assertTrue(ui.CONFIG_PATH.is_file())
-        mode = stat.S_IMODE(os.stat(ui.CONFIG_PATH).st_mode)
-        self.assertEqual(mode, 0o600)
+        if sys.platform != "win32":
+            mode = stat.S_IMODE(os.stat(ui.CONFIG_PATH).st_mode)
+            self.assertEqual(mode, 0o600)
         on_disk = json.loads(ui.CONFIG_PATH.read_text(encoding="utf-8"))
         self.assertEqual(on_disk["theme_colors"]["glinet"]["dark"]["ok"], "#00aa55")
         reloaded = ui.SuncommApp(force_demo=True)

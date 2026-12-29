@@ -90,6 +90,12 @@ class ThemeColorBrowser(unittest.TestCase):
                 setattr(ui, n, v)
 
     def setUp(self) -> None:
+        # Shared in-process server: start each test from Classic and no saved colors.
+        ui.dispatch_api(self.app, "POST", "/api/settings", {
+            "ui_layout": "classic",
+            "ui_theme": "dark",
+            "reset_theme_colors": True,
+        })
         self.ctx = self.browser.new_context(viewport={"width": 1400, "height": 1000})
         self.page = self.ctx.new_page()
         self.errors: list[str] = []
@@ -98,6 +104,16 @@ class ThemeColorBrowser(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.ctx.close()
+
+    def wait_settings(self, pred, timeout: float = 8.0) -> dict:
+        deadline = time.time() + timeout
+        last = {}
+        while time.time() < deadline:
+            last = self.page.evaluate("async () => (await (await fetch('/api/settings')).json())")
+            if pred(last):
+                return last
+            self.page.wait_for_timeout(100)
+        self.fail(f"settings did not match in {timeout:.0f}s: {last}")
 
     def css_var(self, name: str) -> str:
         return self.page.evaluate(
@@ -124,14 +140,8 @@ class ThemeColorBrowser(unittest.TestCase):
         self.assertEqual(self.css_var("--accent").lower(), "#ff00aa")
         native = self.page.locator("#themeColorNative-accent")
         self.assertEqual(native.input_value().lower(), "#ff00aa")
-        self.page.wait_for_function(
-            """async () => {
-                const r = await fetch('/api/settings');
-                const j = await r.json();
-                return j.theme_colors && j.theme_colors.classic && j.theme_colors.classic.dark
-                    && j.theme_colors.classic.dark.accent === '#ff00aa';
-            }""",
-            timeout=5000,
+        self.wait_settings(
+            lambda j: ((j.get("theme_colors") or {}).get("classic") or {}).get("dark", {}).get("accent") == "#ff00aa"
         )
 
         self.page.reload()
@@ -157,14 +167,7 @@ class ThemeColorBrowser(unittest.TestCase):
             "() => getComputedStyle(document.documentElement).getPropertyValue('--accent').trim().toLowerCase() !== '#ff00aa'",
             timeout=5000,
         )
-        self.page.wait_for_function(
-            """async () => {
-                const r = await fetch('/api/settings');
-                const j = await r.json();
-                return !j.theme_colors || Object.keys(j.theme_colors).length === 0;
-            }""",
-            timeout=5000,
-        )
+        self.wait_settings(lambda j: not (j.get("theme_colors") or {}))
         after = self.page.evaluate(
             """async () => {
                 const r = await fetch('/api/settings');
@@ -195,28 +198,15 @@ class ThemeColorBrowser(unittest.TestCase):
             "() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase() === '#102030'",
             timeout=5000,
         )
-        self.page.wait_for_function(
-            """async () => {
-                const r = await fetch('/api/settings');
-                const j = await r.json();
-                return j.theme_colors && j.theme_colors.classic && j.theme_colors.classic.dark
-                    && j.theme_colors.classic.dark.bg === '#102030';
-            }""",
-            timeout=5000,
+        self.wait_settings(
+            lambda j: ((j.get("theme_colors") or {}).get("classic") or {}).get("dark", {}).get("bg") == "#102030"
         )
         self.page.click("#colorResetAll")
         self.page.wait_for_function(
             "() => getComputedStyle(document.documentElement).getPropertyValue('--bg').trim().toLowerCase() !== '#102030'",
             timeout=5000,
         )
-        self.page.wait_for_function(
-            """async () => {
-                const r = await fetch('/api/settings');
-                const j = await r.json();
-                return !j.theme_colors || Object.keys(j.theme_colors).length === 0;
-            }""",
-            timeout=5000,
-        )
+        self.wait_settings(lambda j: not (j.get("theme_colors") or {}))
         saved = self.page.evaluate("async () => (await (await fetch('/api/settings')).json())")
         self.assertEqual(saved.get("theme_colors") or {}, {})
         self.assertEqual(self.errors, [])

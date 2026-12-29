@@ -314,6 +314,7 @@
     const mode = modeName();
     const slot = Object.assign({}, ((colors[lay] || {})[mode]) || {});
     if (!Object.keys(slot).length) return;
+    if (epoch !== saveEpoch) return;
     try {
       if (!ui() || !ui().api) return;
       const r = await ui().api("/api/settings", {
