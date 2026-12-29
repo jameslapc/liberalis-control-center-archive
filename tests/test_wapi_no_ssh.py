@@ -15,14 +15,12 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import suncomm_ui as ui  # noqa: E402
-import tailscale_manager as tsm  # noqa: E402
 
 
 class TestNoSshSurface(unittest.TestCase):
     def test_ssh_client_classes_are_gone(self):
         self.assertFalse(hasattr(ui, "SuncommSshClient"))
         self.assertFalse(hasattr(ui, "SshInspector"))
-        self.assertFalse(hasattr(tsm, "SshRunner"))
         src = (ROOT / "suncomm_ui.py").read_text(encoding="utf-8")
         self.assertNotIn("SuncommSshClient", src)
         self.assertNotIn("SshInspector", src)
@@ -102,6 +100,37 @@ class TestNoSshSurface(unittest.TestCase):
                 setattr(ui, n, v)
             tmp.cleanup()
 
+    def test_old_tailscale_config_keys_are_ignored(self):
+        tmp = tempfile.TemporaryDirectory()
+        saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH")}
+        try:
+            ui.CONFIG_DIR = Path(tmp.name)
+            ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
+            ui.CONFIG_PATH.write_text(json.dumps({
+                "mode": "wapi",
+                "host": "192.168.88.1",
+                "password": "web-secret",
+                "tailscale": {"advertise_subnet": "192.168.88.0/24"},
+                "tailscale_subnet": "192.168.88.0/24",
+                "tailscale_auth_key": "tskey-auth-old",
+            }), encoding="utf-8")
+            cfg = ui.load_config()
+            self.assertEqual(cfg["mode"], "wapi")
+            self.assertEqual(cfg["password"], "web-secret")
+            for stale in ("tailscale", "tailscale_subnet", "tailscale_auth_key"):
+                self.assertNotIn(stale, cfg)
+            self.assertFalse((ROOT / "tailscale_manager.py").exists())
+            app = ui.SuncommApp(force_demo=True)
+            try:
+                gone = ui.dispatch_api(app, "GET", "/api/tailscale/status")
+                self.assertEqual(gone.status, 404)
+            finally:
+                app.signal_history.close()
+        finally:
+            for n, v in saved.items():
+                setattr(ui, n, v)
+            tmp.cleanup()
+
 
 class TestAtConsoleOverWapi(unittest.TestCase):
     def test_at_cmd_posts_lte_at_cmd(self):
@@ -161,7 +190,7 @@ class TestAtConsoleOverWapi(unittest.TestCase):
             tmp.cleanup()
 
 
-class TestLiveKeepAndTailscaleWithoutSsh(unittest.TestCase):
+class TestLiveKeepWithoutSsh(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH",
@@ -187,13 +216,13 @@ class TestLiveKeepAndTailscaleWithoutSsh(unittest.TestCase):
             setattr(ui, n, v)
         self.tmp.cleanup()
 
-    def test_live_keep_probe_does_not_ssh(self):
+    def test_live_keep_probe_does_not_use_shell(self):
         kc = ui.KeepController(self.app, reach_fn=lambda h: True)
         fake = ui.SuncommWapiClient("192.168.88.1", password="web-secret")
         fake.call = lambda *a, **kw: {"errcode": 0, "result": {"ipmode": "1"}}
         with mock.patch.object(kc, "_client", return_value=fake):
             report = kc.probe()["report"]
-        self.assertEqual(report["analysis"]["ssh_status"], "not_used")
+        self.assertEqual(report["analysis"]["shell_status"], "not_used")
         self.assertEqual(report["analysis"]["case"], "A")
         self.assertFalse(report["case_b_plan"]["available"])
         self.assertIn("not_used", report["case_b_plan"]["reason"])
@@ -203,14 +232,6 @@ class TestLiveKeepAndTailscaleWithoutSsh(unittest.TestCase):
         res = kc.case_b_undo(True)
         self.assertFalse(res["ok"])
         self.assertIn("/wapi", res["error"])
-
-    def test_live_tailscale_reports_web_api_only(self):
-        st = self.app.tailscale.status()
-        self.assertFalse(st["ssh_ok"])
-        self.assertIn("web password", st["ssh_detail"].lower())
-        self.assertFalse(st["preflight"]["install_allowed"])
-        blocked = ui.dispatch_api(self.app, "POST", "/api/tailscale/install", {})
-        self.assertEqual(blocked.status, 409)
 
 
 QENG_OK = '+QENG: "servingcell","NOCONN","NR5G-SA","TDD",310,260,1A4F8201,412,504990,41,12,1,-84,-10,23,1,24\r\nOK'

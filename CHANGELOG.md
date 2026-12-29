@@ -2,6 +2,10 @@
 
 Release notes for Liberalis Control Center, formerly Suncomm Control Center.
 
+## New in v1.7.1
+
+- **Tailscale setup was removed.** The Tailscale page, demo flow, and backend endpoints are gone. Old saved settings that still mention Tailscale load normally and those keys are ignored.
+
 ## New in v1.7.0
 
 - **Web API only:** the app no longer uses SSH. Login is the router web password. AT Console, overview, bands, SMS, passthrough, VPN, and the other live pages go through `/wapi`.

@@ -558,7 +558,6 @@ def build_sanitized_diagnostics(
     cell_lock: dict[str, Any] | None = None,
     network: dict[str, Any] | None = None,
     keep: dict[str, Any] | None = None,
-    tailscale: dict[str, Any] | None = None,
     watchdog: dict[str, Any] | None = None,
     recent_events: list[dict[str, Any]] | None = None,
     cfg: dict[str, Any] | None = None,
@@ -677,17 +676,6 @@ def build_sanitized_diagnostics(
         },
         "recent_tower_events": events_clean,
     }
-    if tailscale:
-        raw_doc["tailscale"] = {
-            "installed": bool(tailscale.get("installed")),
-            "service_running": bool(tailscale.get("service_running")),
-            "logged_in": bool(tailscale.get("logged_in")),
-            "backend_state": str(tailscale.get("backend_state") or ""),
-            "tailscale_ip": str(tailscale.get("tailscale_ip") or ""),
-            "magicdns": str(tailscale.get("magicdns") or ""),
-            "subnet_routes": list(tailscale.get("subnet_routes") or []),
-        }
-
     sanitized_json = _sanitize_obj(raw_doc, extra_secrets)
 
     ca_summary = (
@@ -727,7 +715,7 @@ def build_sanitized_diagnostics(
         ),
         f"- **Passthrough & SIM:** IP Passthrough {bt}{pt_str}{bt} · SIM Slot {bt}{slot_val}{bt} ({slot_mode})",
         f"- **Uptime / Temps:** Router {bt}{up_str}{bt} · Temps: {temp_summary}",
-        "- **Privacy:** IMEI, ICCID, IMSI, phone numbers, WAN IPs, passwords, SSH/VPN keys, Wi-Fi passphrases, Tailscale auth keys, and Tailscale IPs automatically redacted.",
+        "- **Privacy:** IMEI, ICCID, IMSI, phone numbers, WAN IPs, passwords, SSH/VPN keys, and Wi-Fi passphrases automatically redacted.",
     ]
 
     sanitized_events = sanitized_json.get("recent_tower_events") or []
@@ -752,8 +740,6 @@ def build_sanitized_diagnostics(
             "WAN / Public IPv4 & IPv6",
             "SSH / WAPI Passwords & Keys",
             "Wi-Fi / VPN Secrets",
-            "Tailscale Auth Keys",
-            "Tailscale IPs (100.64.0.0/10) & MagicDNS",
         ],
         "json": sanitized_json,
         "markdown": markdown,

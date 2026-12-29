@@ -155,7 +155,7 @@ function Copy-AppFiles([string]$Source, [string]$Dest) {
     New-Item -ItemType Directory -Path $Dest -Force | Out-Null
     $names = @(
         "suncomm_ui.py", "desktop_app.py", "keepreach.py", "v15_features.py",
-        "tailscale_manager.py", "wgconf.py", "branding.json", "requirements-desktop.txt",
+        "wgconf.py", "branding.json", "requirements-desktop.txt",
         "LICENSE", "README.md", "README.txt", "uninstall.ps1", "install.ps1",
         "THIRD_PARTY_NOTICES.txt", "OFL.txt"
     )

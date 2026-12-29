@@ -148,7 +148,7 @@ class TestLayoutFrontend(unittest.TestCase):
 
 class TestVersionAndWording(unittest.TestCase):
     def test_version_is_1_4_0(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.0")
+        self.assertEqual(ui.APP_VERSION, "1.7.1")
 
     def test_no_specific_router_model_names_anywhere(self):
         bad = re.compile("rap" + "ture|" + "be" + "98|gt-" + "be", re.I)

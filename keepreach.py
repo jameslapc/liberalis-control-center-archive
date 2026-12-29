@@ -148,7 +148,7 @@ _CELL_ID_ARROW_RE = re.compile(r"(\bcell(?:\s+id)?\s+(?:changed\s+)?)([0-9A-Fa-f
 
 
 def redact_text(text: Any, extra_secrets: list[str] | None = None) -> str:
-    """Unified sanitizer: redacts passwords/keys, Tailscale keys/IPs/MagicDNS,
+    """Unified sanitizer: redacts passwords/keys, auth keys, CGNAT addresses,
     IMEI/IMEISV, ICCID, phone numbers, MAC addresses, Cell IDs, and public IPv4/IPv6."""
     s = "" if text is None else str(text)
     s = _TSKEY_RE.sub("[REDACTED-TAILSCALE-KEY]", s)
@@ -217,10 +217,10 @@ def redact_obj(obj: Any, extra_secrets: list[str] | None = None) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# Read-only probe: SSH inspection script and parsing
+# Read-only probe: demo/router-shell inspection script and parsing
 # ---------------------------------------------------------------------------
 
-SSH_PROBE_SCRIPT = r"""
+KEEP_PROBE_SCRIPT = r"""
 echo '===board'; cat /tmp/sysinfo/board_name 2>/dev/null
 echo '===model'; cat /tmp/sysinfo/model 2>/dev/null
 echo '===release'; cat /etc/openwrt_release 2>/dev/null
@@ -332,7 +332,7 @@ def detect_layout(sections: dict[str, str]) -> dict[str, Any]:
     reasons: list[str] = []
     openwrt = bool(release.strip()) or tools.get("config_network") == "yes"
     if tools.get("uci") != "yes":
-        reasons.append("The 'uci' tool was not found over SSH.")
+        reasons.append("The 'uci' tool was not found during router-shell inspection.")
     if not net:
         reasons.append("Reading the uci network config returned nothing.")
     if not openwrt:
@@ -378,11 +378,11 @@ def detect_layout(sections: dict[str, str]) -> dict[str, Any]:
 
 
 def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
-                  mgmt_reachable: bool | None, ssh: dict[str, Any],
+                  mgmt_reachable: bool | None, shell: dict[str, Any],
                   mgmt_ip: str = MGMT_DEFAULT_IP) -> dict[str, Any]:
     """
     Case A / Case B / can't tell, strictly from evidence.
-    ssh = {"status": "ok"|"refused"|"unreachable"|"no_credentials"|"error"|"not_tried"|"not_used", "sections": {...}, "detail": str}
+    shell = {"status": "ok"|"refused"|"unreachable"|"no_credentials"|"error"|"not_tried"|"not_used", "sections": {...}, "detail": str}
     """
     evidence: list[str] = []
     ipmode = None
@@ -399,9 +399,9 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
     elif mgmt_reachable is False:
         evidence.append(f"{mgmt_ip} did not answer on the web port.")
 
-    sections = ssh.get("sections") or {}
-    ssh_status = ssh.get("status", "not_tried")
-    layout = detect_layout(sections) if ssh_status == "ok" else None
+    sections = shell.get("sections") or {}
+    shell_status = shell.get("status", "not_tried")
+    layout = detect_layout(sections) if shell_status == "ok" else None
     addrs = parse_ip_addrs(sections.get("addrs", "")) if sections else []
     bridges = parse_bridges(sections.get("bridges", "")) if sections else {}
     mgmt_ifaces = sorted({a["iface"] for a in addrs if a["family"] == "ipv4" and a["addr"] == mgmt_ip})
@@ -410,12 +410,12 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
         "refused": "Demo shell inspection was refused.",
         "unreachable": "Demo shell inspection did not answer.",
         "no_credentials": "Demo shell inspection had no credentials.",
-        "error": "Demo shell inspection failed: " + str(ssh.get("detail") or ""),
+        "error": "Demo shell inspection failed: " + str(shell.get("detail") or ""),
         "not_tried": "Router-shell inspection was not tried.",
         "not_used": "This app talks to the Suncomm only through the web API (/wapi), so router-shell inspection is not used.",
-    }.get(ssh_status, ssh_status))
+    }.get(shell_status, shell_status))
     addr_output = bool(sections.get("addrs", "").strip())
-    if ssh_status == "ok":
+    if shell_status == "ok":
         if not addr_output:
             evidence.append("The interface address listing was empty, so the address state is unknown.")
         elif mgmt_ifaces:
@@ -428,7 +428,7 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
 
     case = "cant_tell"
     if pt_on:
-        if ssh_status == "ok" and addr_output:
+        if shell_status == "ok" and addr_output:
             case = "A" if mgmt_ifaces else "B"
         elif mgmt_reachable is True:
             case = "A"
@@ -448,7 +448,7 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
         "passthrough_on": pt_on if ipmode in ("0", "1") else None,
         "ipmode": ipmode,
         "evidence": evidence,
-        "ssh_status": ssh_status,
+        "shell_status": shell_status,
         "layout": layout,
         "mgmt_interfaces": mgmt_ifaces,
         "addresses": [a for a in addrs if a["family"] == "ipv4"],
@@ -463,7 +463,7 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
 def plan_case_b(layout: dict[str, Any] | None, sections: dict[str, str], mgmt_ip: str = MGMT_DEFAULT_IP,
                 prefix: int = 24) -> dict[str, Any]:
     if not layout or not layout.get("recognised"):
-        why = "; ".join((layout or {}).get("reasons") or ["SSH inspection did not run."])
+        why = "; ".join((layout or {}).get("reasons") or ["Router-shell inspection did not run."])
         return {"available": False, "reason": "The router's network layout was not recognised as OpenWrt/uci: " + why,
                 "changes": [], "already_applied": False}
     net = parse_uci_show(sections.get("uci_network", ""))

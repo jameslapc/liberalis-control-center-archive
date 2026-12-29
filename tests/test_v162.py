@@ -17,7 +17,6 @@ if str(ROOT) not in sys.path:
 
 import keepreach
 import suncomm_ui as ui
-import tailscale_manager as tm
 import v15_features as v15
 
 
@@ -254,7 +253,7 @@ class TestShouldFix4And5Headers(unittest.TestCase):
     def test_spdx_headers_present(self):
         files = ["wgconf.py", "static/app.js", "static/layouts.js", "run.sh", "install-desktop.sh",
                  "uninstall-desktop.sh", "SuncommControlCenter", "desktop_app.py", "suncomm_ui.py",
-                 "keepreach.py", "v15_features.py", "tailscale_manager.py"]
+                 "keepreach.py", "v15_features.py"]
         for rel in files:
             head = "\n".join((ROOT / rel).read_text(encoding="utf-8").splitlines()[:6])
             self.assertIn("SPDX-License-Identifier: GPL-3.0-or-later", head, rel)
@@ -268,22 +267,9 @@ class TestShouldFix4And5Headers(unittest.TestCase):
         self.assertIn("Copyright (C) 2026 jameslapc", script[:300])
 
 
-class TestShouldFix6And7Tailscale(unittest.TestCase):
-    def test_cgnat_subnet_rejected_rfc1918_allowed(self):
-        for bad in ("100.64.0.0/10", "100.64.1.0/24", "100.100.0.0/16"):
-            with self.assertRaises(ValueError):
-                tm.validate_subnet(bad)
-        for good in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "192.168.88.0/24"):
-            self.assertEqual(tm.validate_subnet(good), good)
-
-    def test_authkey_trap_covers_signals(self):
-        src = (ROOT / "tailscale_manager.py").read_text(encoding="utf-8")
-        self.assertIn("trap 'rm -f /tmp/suncomm-ts-authkey' EXIT HUP INT TERM", src)
-
-
 class TestReadmeAndVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.0")
+        self.assertEqual(ui.APP_VERSION, "1.7.1")
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -293,6 +279,8 @@ class TestReadmeAndVersion(unittest.TestCase):
         self.assertIn("## New in v1.6.1", heads)
         self.assertIn("## New in v1.6.2", heads)
         self.assertIn("## New in v1.7.0", heads)
+        self.assertIn("## New in v1.7.1", heads)
+        self.assertIn("Tailscale setup was removed", changelog)
         self.assertEqual(sum(1 for h in heads if "v1.6.1" in h), 1)
         self.assertIn("LuCI", md)
         self.assertIn("*(preview only, not active)*", md)

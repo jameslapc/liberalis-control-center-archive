@@ -35,7 +35,6 @@ hiddenimports = [
     "desktop_app",
     "keepreach",
     "v15_features",
-    "tailscale_manager",
     "wgconf",
     "webview",
     "webview.platforms",
