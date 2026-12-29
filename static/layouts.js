@@ -2,7 +2,7 @@
  * Copyright (C) 2026 jameslapc
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-/* Suncomm Control Center v1.4: switchable interface layouts.
+/* Liberalis Control Center v1.4: switchable interface layouts.
    classic = the v1.3 layout. merlin, glinet and noc are structural layouts:
    they change the frame (navigation, spacing, panels) and add their own
    Overview panels built from the same live API data. */
@@ -11,15 +11,17 @@
 
   const LAYOUTS = ["classic", "merlin", "glinet", "noc", "luci"];
   const LAYOUT_INFO = {
-    classic: { name: "Classic", desc: "The original Suncomm Control Center layout." },
+    classic: { name: "Classic", desc: "The original Liberalis Control Center layout." },
     merlin: { name: "Merlin", desc: "Compact router-console layout with a status strip and key-value tables." },
     glinet: { name: "GL.iNet", desc: "Airy cards, a connection-flow banner and quick toggles." },
     noc: { name: "Signal Wall", desc: "Dense single-screen telemetry wall with a top navigation bar." },
     luci: { name: "LuCI", desc: "Classic OpenWrt technical minimalism: striped tables and flat progress bars." },
   };
-  const STORE_KEY = "suncomm_ui_layout";
+  const STORE_KEY = "liberalis_ui_layout";
+  const LEGACY_STORE_KEY = "suncomm_ui_layout";
   const THEMES = ["dark", "light"];
-  const THEME_STORE_KEY = "suncomm_ui_theme";
+  const THEME_STORE_KEY = "liberalis_ui_theme";
+  const LEGACY_THEME_STORE_KEY = "suncomm_ui_theme";
   const root = document.documentElement;
   const $ = (sel, r = document) => r.querySelector(sel);
   const $$ = (sel, r = document) => Array.from(r.querySelectorAll(sel));
@@ -36,8 +38,20 @@
   function valid(v) { return typeof v === "string" && LAYOUTS.includes(v.trim().toLowerCase()); }
   function norm(v) { return valid(v) ? v.trim().toLowerCase() : "classic"; }
 
+  function readStored(key, legacyKey, isValid, normalize) {
+    try {
+      const current = localStorage.getItem(key);
+      if (isValid(current)) return normalize(current);
+      const legacy = localStorage.getItem(legacyKey);
+      if (isValid(legacy)) {
+        localStorage.setItem(key, legacy);
+        return normalize(legacy);
+      }
+    } catch (e) { /* storage blocked */ }
+    return null;
+  }
   function readLocal() {
-    try { const v = localStorage.getItem(STORE_KEY); return valid(v) ? norm(v) : null; } catch (e) { return null; }
+    return readStored(STORE_KEY, LEGACY_STORE_KEY, valid, norm);
   }
   function writeLocal(v) {
     try { localStorage.setItem(STORE_KEY, v); } catch (e) { /* storage blocked */ }
@@ -45,7 +59,7 @@
   function validTheme(v) { return typeof v === "string" && THEMES.includes(v.trim().toLowerCase()); }
   function normTheme(v) { return validTheme(v) ? v.trim().toLowerCase() : "dark"; }
   function readLocalTheme() {
-    try { const v = localStorage.getItem(THEME_STORE_KEY); return validTheme(v) ? normTheme(v) : null; } catch (e) { return null; }
+    return readStored(THEME_STORE_KEY, LEGACY_THEME_STORE_KEY, validTheme, normTheme);
   }
   function writeLocalTheme(v) {
     try { localStorage.setItem(THEME_STORE_KEY, v); } catch (e) { /* storage blocked */ }

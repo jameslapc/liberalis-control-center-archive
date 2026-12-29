@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           shopt -s nullglob
-          for script in *.sh tests/fixtures/*.sh SuncommControlCenter packaging/linux/AppRun; do
+          for script in *.sh tests/fixtures/*.sh LiberalisControlCenter packaging/linux/AppRun; do
             echo "bash -n $script"
             bash -n "$script"
           done
@@ -114,7 +114,7 @@ jobs:
       - name: Run AppImage smoke check
         run: |
           set -euo pipefail
-          APP=$(ls dist/release/SuncommControlCenter-*-x86_64.AppImage)
+          APP=$(ls dist/release/LiberalisControlCenter-*-x86_64.AppImage)
           chmod +x "$APP"
           "$APP" --appimage-extract-and-run --check
 
@@ -139,14 +139,14 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = Get-ChildItem dist/release/SuncommControlCenter-Setup-*.exe | Select-Object -First 1
-          $installDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenterSmoke"
-          $settings = Join-Path $env:USERPROFILE ".config\suncomm-ui"
+          $setup = Get-ChildItem dist/release/LiberalisControlCenter-Setup-*.exe | Select-Object -First 1
+          $installDir = Join-Path $env:LOCALAPPDATA "LiberalisControlCenterSmoke"
+          $settings = Join-Path $env:USERPROFILE ".config\liberalis-control-center"
           New-Item -ItemType Directory -Force -Path $settings | Out-Null
           Set-Content -Path (Join-Path $settings "config.json") -Value '{"keep":true}'
           $setupProc = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$installDir") -Wait -PassThru
           if ($setupProc.ExitCode -ne 0) { throw "Silent install failed with exit $($setupProc.ExitCode)" }
-          $exe = Join-Path $installDir "SuncommControlCenter.exe"
+          $exe = Join-Path $installDir "LiberalisControlCenter.exe"
           if (-not (Test-Path $exe)) { throw "Installed app is missing: $exe" }
           # Windowed PyInstaller builds do not set $LASTEXITCODE reliably under PowerShell.
           $check = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru
@@ -167,14 +167,14 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = Get-ChildItem dist/release/SuncommControlCenter-Setup-*.exe | Select-Object -First 1
+          $setup = Get-ChildItem dist/release/LiberalisControlCenter-Setup-*.exe | Select-Object -First 1
           $desktop = [Environment]::GetFolderPath("Desktop")
           $before = @(Get-ChildItem -Force $desktop | Select-Object -ExpandProperty Name)
           $refused = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/DIR=$desktop") -Wait -PassThru
           if ($refused.ExitCode -eq 0) { throw "Setup accepted the Desktop folder" }
           $after = @(Get-ChildItem -Force $desktop | Select-Object -ExpandProperty Name)
           if (Compare-Object $before $after) { throw "Setup wrote files into the Desktop folder" }
-          if (Test-Path (Join-Path $desktop "SuncommControlCenter.exe")) { throw "Setup spilled the app onto the Desktop" }
+          if (Test-Path (Join-Path $desktop "LiberalisControlCenter.exe")) { throw "Setup spilled the app onto the Desktop" }
           if (Test-Path (Join-Path $desktop "unins000.exe")) { throw "Setup spilled the uninstaller onto the Desktop" }
 
   macos-gui:
@@ -197,16 +197,16 @@ jobs:
       - name: Mount dmg and check the app
         run: |
           set -euo pipefail
-          DMG=$(ls dist/release/SuncommControlCenter-*-macos-arm64.dmg)
+          DMG=$(ls dist/release/LiberalisControlCenter-*-macos-arm64.dmg)
           mkdir -p /tmp/scc-dmg /tmp/scc-apps
           hdiutil attach -nobrowse -mountpoint /tmp/scc-dmg "$DMG"
           test -f /tmp/scc-dmg/LICENSE
           test -f /tmp/scc-dmg/OFL.txt
           test -f /tmp/scc-dmg/THIRD_PARTY_NOTICES.txt
           test -L /tmp/scc-dmg/Applications
-          cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
-          codesign --verify --deep --strict "/tmp/scc-dmg/Suncomm Control Center.app"
-          codesign --verify --deep --strict "/tmp/scc-apps/Suncomm Control Center.app"
-          spctl -a -vv -t exec "/tmp/scc-apps/Suncomm Control Center.app" || true
-          "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
+          cp -R "/tmp/scc-dmg/Liberalis Control Center.app" /tmp/scc-apps/
+          codesign --verify --deep --strict "/tmp/scc-dmg/Liberalis Control Center.app"
+          codesign --verify --deep --strict "/tmp/scc-apps/Liberalis Control Center.app"
+          spctl -a -vv -t exec "/tmp/scc-apps/Liberalis Control Center.app" || true
+          "/tmp/scc-apps/Liberalis Control Center.app/Contents/MacOS/LiberalisControlCenter" --check
           hdiutil detach /tmp/scc-dmg

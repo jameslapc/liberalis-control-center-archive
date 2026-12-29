@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Starts Suncomm Control Center in its own desktop window.
-# Usage: ./SuncommControlCenter                 normal start
-#        ./SuncommControlCenter --demo          start in demo mode
-#        ./SuncommControlCenter --browser       browser mode on this computer
-#        ./SuncommControlCenter --browser --port 8799
+# Starts Liberalis Control Center in its own desktop window.
+# Usage: ./LiberalisControlCenter                 normal start
+#        ./LiberalisControlCenter --demo          start in demo mode
+#        ./LiberalisControlCenter --browser       browser mode on this computer
+#        ./LiberalisControlCenter --browser --port 8799
 set -euo pipefail
 
 script_dir() {
@@ -23,14 +23,14 @@ script_dir() {
 }
 
 HERE="$(script_dir "$0")"
-if [ -x "$HERE/SuncommControlCenter.bin" ]; then
-  exec "$HERE/SuncommControlCenter.bin" "$@"
+if [ -x "$HERE/LiberalisControlCenter.bin" ]; then
+  exec "$HERE/LiberalisControlCenter.bin" "$@"
 fi
-if [ -x "$HERE/dist/SuncommControlCenter/SuncommControlCenter" ]; then
-  exec "$HERE/dist/SuncommControlCenter/SuncommControlCenter" "$@"
+if [ -x "$HERE/dist/LiberalisControlCenter/LiberalisControlCenter" ]; then
+  exec "$HERE/dist/LiberalisControlCenter/LiberalisControlCenter" "$@"
 fi
-if [ -x "$HERE/dist/SuncommControlCenter" ] && [ ! -d "$HERE/dist/SuncommControlCenter" ]; then
-  exec "$HERE/dist/SuncommControlCenter" "$@"
+if [ -x "$HERE/dist/LiberalisControlCenter" ] && [ ! -d "$HERE/dist/LiberalisControlCenter" ]; then
+  exec "$HERE/dist/LiberalisControlCenter" "$@"
 fi
 
 PY=python3

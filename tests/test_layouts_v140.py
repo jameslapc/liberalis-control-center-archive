@@ -112,7 +112,8 @@ class TestLayoutFrontend(unittest.TestCase):
         self.assertIn('setAttribute("data-layout"', self.js)
         self.assertIn('const LAYOUTS = ["classic", "merlin", "glinet", "noc", "luci"]', self.js)
         self.assertIn("localStorage.setItem(STORE_KEY", self.js)
-        self.assertIn("localStorage.getItem(STORE_KEY", self.js)
+        self.assertIn("localStorage.getItem(key)", self.js)
+        self.assertIn("LEGACY_STORE_KEY", self.js)
         self.assertIn('"/api/settings"', self.js)
         self.assertIn('method: "POST"', self.js)
         self.assertIn("ui().api(", self.js)  # goes through the shared SCC_API bridge

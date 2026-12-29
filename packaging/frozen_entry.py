@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""PyInstaller entry point for Suncomm Control Center.
+"""PyInstaller entry point for Liberalis Control Center.
 
 Starts the desktop window by default. --browser (or a missing window toolkit)
 opens the local browser mode on 127.0.0.1 instead.

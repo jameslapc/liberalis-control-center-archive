@@ -7,8 +7,8 @@ import re
 import sys
 
 ROOT = Path(SPECPATH).resolve().parent
-APP_NAME = "SuncommControlCenter"
-MAC_APP_NAME = "Suncomm Control Center"
+APP_NAME = "LiberalisControlCenter"
+MAC_APP_NAME = "Liberalis Control Center"
 
 
 def read_app_version() -> str:
@@ -84,7 +84,7 @@ if sys.platform == "darwin":
         exe,
         name=f"{MAC_APP_NAME}.app",
         icon=None,
-        bundle_identifier="local.suncomm.controlcenter",
+        bundle_identifier="local.liberalis.controlcenter",
         info_plist={
             "CFBundleName": MAC_APP_NAME,
             "CFBundleDisplayName": MAC_APP_NAME,

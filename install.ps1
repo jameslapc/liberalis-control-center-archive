@@ -1,6 +1,6 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install Suncomm Control Center for the current Windows user.
+# Install Liberalis Control Center for the current Windows user.
 # No administrator rights needed. Safe to re-run. Never touches the saved router settings.
 #
 # From a clone or unzipped folder:
@@ -13,13 +13,13 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AppName = "Suncomm Control Center"
-$InstallDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenter"
-$MarkerName = ".suncomm-control-center-install"
+$AppName = "Liberalis Control Center"
+$InstallDir = Join-Path $env:LOCALAPPDATA "LiberalisControlCenter"
+$MarkerName = ".liberalis-control-center-install"
 $MinMajor = 3
 $MinMinor = 10
-$ReleaseBase = "https://github.com/jameslapc/suncomm-control-center/releases/latest/download"
-$ArchiveName = "SuncommControlCenter-windows-x64.zip"
+$ReleaseBase = "https://github.com/jameslapc/liberalis-control-center/releases/latest/download"
+$ArchiveName = "LiberalisControlCenter-windows-x64.zip"
 
 function Write-Info([string]$Message) {
     Write-Host $Message
@@ -90,11 +90,11 @@ function Get-SourceDir {
     if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "suncomm_ui.py"))) {
         return @{ Path = $PSScriptRoot; Mode = "source" }
     }
-    if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "SuncommControlCenter.exe"))) {
+    if ($PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot "LiberalisControlCenter.exe"))) {
         return @{ Path = $PSScriptRoot; Mode = "binary" }
     }
-    Write-Info "Downloading the latest Suncomm Control Center release..."
-    $tmp = Join-Path $env:TEMP ("suncomm-install-" + [guid]::NewGuid().ToString("N"))
+    Write-Info "Downloading the latest Liberalis Control Center release..."
+    $tmp = Join-Path $env:TEMP ("liberalis-install-" + [guid]::NewGuid().ToString("N"))
     New-Item -ItemType Directory -Path $tmp | Out-Null
     $zip = Join-Path $tmp $ArchiveName
     $sums = Join-Path $tmp "SHA256SUMS.txt"
@@ -120,7 +120,7 @@ function Get-SourceDir {
     }
     Write-Info "Checksum verified for $ArchiveName."
     Expand-Archive -Path $zip -DestinationPath $tmp -Force
-    $exe = Get-ChildItem -Path $tmp -Filter "SuncommControlCenter.exe" -Recurse | Select-Object -First 1
+    $exe = Get-ChildItem -Path $tmp -Filter "LiberalisControlCenter.exe" -Recurse | Select-Object -First 1
     if ($exe) {
         return @{ Path = $exe.Directory.FullName; Mode = "binary" }
     }
@@ -176,11 +176,11 @@ function Copy-AppFiles([string]$Source, [string]$Dest) {
 
 function Copy-BinaryFiles([string]$Source, [string]$Dest) {
     New-Item -ItemType Directory -Path $Dest -Force | Out-Null
-    $exe = Join-Path $Source "SuncommControlCenter.exe"
+    $exe = Join-Path $Source "LiberalisControlCenter.exe"
     if (-not (Test-Path $exe)) {
         Fail "No standalone binary was found next to this installer."
     }
-    Copy-Item $exe (Join-Path $Dest "SuncommControlCenter.exe") -Force
+    Copy-Item $exe (Join-Path $Dest "LiberalisControlCenter.exe") -Force
     foreach ($name in @("uninstall.ps1", "install.ps1")) {
         $src = Join-Path $Source $name
         if (Test-Path $src) { Copy-Item $src (Join-Path $Dest $name) -Force }
@@ -190,13 +190,13 @@ function Copy-BinaryFiles([string]$Source, [string]$Dest) {
 
 function Write-Marker([string]$Dest, [string]$Version) {
     $marker = Join-Path $Dest $MarkerName
-    Set-Content -Path $marker -Value "suncomm-control-center`nversion=$Version" -Encoding ASCII
+    Set-Content -Path $marker -Value "liberalis-control-center`nversion=$Version" -Encoding ASCII
 }
 
 function Test-Staged([string]$Dest) {
     if (-not (Test-Path (Join-Path $Dest $MarkerName))) { Fail "Staged install is missing the marker file." }
     if (-not (Test-Path (Join-Path $Dest "LICENSE"))) { Fail "Staged install is missing LICENSE." }
-    $hasApp = (Test-Path (Join-Path $Dest "suncomm_ui.py")) -or (Test-Path (Join-Path $Dest "SuncommControlCenter.exe"))
+    $hasApp = (Test-Path (Join-Path $Dest "suncomm_ui.py")) -or (Test-Path (Join-Path $Dest "LiberalisControlCenter.exe"))
     if (-not $hasApp) { Fail "Staged install is incomplete." }
 }
 
@@ -228,7 +228,7 @@ if (Test-Path $InstallDir) {
     $existing = @(Get-ChildItem -Force $InstallDir -ErrorAction SilentlyContinue)
     $marker = Join-Path $InstallDir $MarkerName
     if ($existing.Count -gt 0 -and -not (Test-Path $marker)) {
-        Fail "Refusing to replace $InstallDir because it is not a Suncomm Control Center install (missing $MarkerName)."
+        Fail "Refusing to replace $InstallDir because it is not a Liberalis Control Center install (missing $MarkerName)."
     }
 }
 
@@ -254,7 +254,7 @@ Write-Info "Install folder: $InstallDir"
 
 $parent = Split-Path -Parent $InstallDir
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
-$stage = Join-Path $parent (".SuncommControlCenter.stage." + [guid]::NewGuid().ToString("N"))
+$stage = Join-Path $parent (".LiberalisControlCenter.stage." + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $stage | Out-Null
 
 try {
@@ -297,7 +297,7 @@ try {
 
     $backup = $null
     if (Test-Path $InstallDir) {
-        $backup = Join-Path $parent (".SuncommControlCenter.backup." + [guid]::NewGuid().ToString("N"))
+        $backup = Join-Path $parent (".LiberalisControlCenter.backup." + [guid]::NewGuid().ToString("N"))
         Move-Item $InstallDir $backup
     }
     try {
@@ -322,7 +322,7 @@ $useBrowser = $false
 $target = $null
 $arguments = ""
 if ($mode -eq "binary") {
-    $target = Join-Path $InstallDir "SuncommControlCenter.exe"
+    $target = Join-Path $InstallDir "LiberalisControlCenter.exe"
     $arguments = ""
 } else {
     $venvPython = Join-Path $InstallDir ".venv\Scripts\python.exe"
@@ -356,6 +356,30 @@ if ($Desktop) {
     New-Shortcut -Path $deskLnk -Target $target -Arguments $arguments -WorkDir $InstallDir
     Write-Info "Desktop shortcut: $deskLnk"
 }
+
+function Remove-LegacyInstall {
+    $legacyName = "Suncomm Control Center"
+    $legacyDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenter"
+    $startMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+    foreach ($path in @(
+        (Join-Path $startMenuDir "$legacyName.lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "$legacyName.lnk"),
+        (Join-Path $startMenuDir $legacyName)
+    )) {
+        if (Test-Path $path) {
+            Remove-Item $path -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    if (Test-Path $legacyDir) {
+        $legacyMarker = Join-Path $legacyDir ".suncomm-control-center-install"
+        $legacyExe = Join-Path $legacyDir "SuncommControlCenter.exe"
+        if ((Test-Path $legacyMarker) -or (Test-Path $legacyExe)) {
+            Remove-Item $legacyDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+Remove-LegacyInstall
 
 Write-Info ""
 Write-Info "$AppName is installed."

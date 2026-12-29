@@ -182,7 +182,7 @@ class TestSanitizedDiagnostics(BaseV15):
 
         rep_json = ui.dispatch_api(self.app, "GET", "/api/diagnostics/export.json")
         self.assertEqual(rep_json.status, 200)
-        self.assertIn("suncomm-diagnostics-sanitized-", rep_json.disposition)
+        self.assertIn("liberalis-diagnostics-sanitized-", rep_json.disposition)
 
         rep_md = ui.dispatch_api(self.app, "GET", "/api/diagnostics/export.md")
         self.assertEqual(rep_md.status, 200)

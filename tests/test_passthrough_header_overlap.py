@@ -103,7 +103,7 @@ class PassthroughHeaderOverlap(unittest.TestCase):
         cls.port = free_port()
         # Serve in-process. macOS CI child processes have failed to bind the demo port.
         cls._saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
-        ui.CONFIG_DIR = Path(cls.home) / ".config" / "suncomm-ui"
+        ui.CONFIG_DIR = Path(cls.home) / ".config" / "liberalis-control-center"
         ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
         ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-previous.json"
         cls.app = ui.SuncommApp(force_demo=True)

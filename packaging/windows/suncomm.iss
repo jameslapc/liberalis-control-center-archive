@@ -1,15 +1,15 @@
 ; Copyright (C) 2026 jameslapc
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; Per-user graphical installer for Suncomm Control Center.
+; Per-user graphical installer for Liberalis Control Center.
 
 #ifndef AppVersion
   #define AppVersion "0"
 #endif
 #ifndef SourceExe
-  #define SourceExe "..\..\dist\SuncommControlCenter.exe"
+  #define SourceExe "..\..\dist\LiberalisControlCenter.exe"
 #endif
 #ifndef IconFile
-  #define IconFile "..\icons\suncomm-control-center.ico"
+  #define IconFile "..\icons\liberalis-control-center.ico"
 #endif
 #ifndef WebView2Setup
   #define WebView2Setup "..\..\dist\tools\MicrosoftEdgeWebview2Setup.exe"
@@ -20,19 +20,19 @@
 
 [Setup]
 AppId={{8F3C2A71-6B14-4E90-9C55-2D7A1B0E4F18}
-AppName=Suncomm Control Center
+AppName=Liberalis Control Center
 AppVersion={#AppVersion}
 AppPublisher=jameslapc
-DefaultDirName={localappdata}\SuncommControlCenter
-DefaultGroupName=Suncomm Control Center
+DefaultDirName={localappdata}\LiberalisControlCenter
+DefaultGroupName=Liberalis Control Center
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\..\dist\release
-OutputBaseFilename=SuncommControlCenter-Setup-{#AppVersion}
+OutputBaseFilename=LiberalisControlCenter-Setup-{#AppVersion}
 SetupIconFile={#IconFile}
-UninstallDisplayIcon={app}\SuncommControlCenter.exe
+UninstallDisplayIcon={app}\LiberalisControlCenter.exe
 LicenseFile=..\..\LICENSE
 Compression=lzma
 SolidCompression=yes
@@ -40,7 +40,7 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
-UsePreviousAppDir=yes
+UsePreviousAppDir=no
 DirExistsWarning=no
 
 [Languages]
@@ -59,11 +59,11 @@ Source: "{#IconFile}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#WebView2Setup}"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: not WebView2Installed
 
 [Icons]
-Name: "{group}\Suncomm Control Center"; Filename: "{app}\SuncommControlCenter.exe"; IconFilename: "{app}\suncomm-control-center.ico"
-Name: "{autodesktop}\Suncomm Control Center"; Filename: "{app}\SuncommControlCenter.exe"; IconFilename: "{app}\suncomm-control-center.ico"; Tasks: desktopicon
+Name: "{group}\Liberalis Control Center"; Filename: "{app}\LiberalisControlCenter.exe"; IconFilename: "{app}\liberalis-control-center.ico"
+Name: "{autodesktop}\Liberalis Control Center"; Filename: "{app}\LiberalisControlCenter.exe"; IconFilename: "{app}\liberalis-control-center.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\SuncommControlCenter.exe"; Description: "Open Suncomm Control Center"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\LiberalisControlCenter.exe"; Description: "Open Liberalis Control Center"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
@@ -85,11 +85,13 @@ var
 begin
   Lower := Lowercase(Name);
   Result :=
+    (Lower = 'liberaliscontrolcenter.exe') or
     (Lower = 'suncommcontrolcenter.exe') or
     (Lower = 'license') or
     (Lower = 'ofl.txt') or
     (Lower = 'third_party_notices.txt') or
     (Lower = 'readme.txt') or
+    (Lower = 'liberalis-control-center.ico') or
     (Lower = 'suncomm-control-center.ico') or
     (Copy(Lower, 1, 5) = 'unins');
 end;
@@ -144,7 +146,7 @@ function RefuseBadInstallDir(const Dir: String): Boolean;
 begin
   Result := InstallDirAllowed(Dir);
   if (not Result) and (not WizardSilent) then
-    MsgBox('Suncomm Control Center cannot be installed in that folder. Choose a dedicated folder, such as the default location under your user profile. Setup will not install into the Desktop, Downloads, Documents, your user folder, the folder that holds this setup file, or a folder that already has other files.', mbError, MB_OK);
+    MsgBox('Liberalis Control Center cannot be installed in that folder. Choose a dedicated folder, such as the default location under your user profile. Setup will not install into the Desktop, Downloads, Documents, your user folder, the folder that holds this setup file, or a folder that already has other files.', mbError, MB_OK);
 end;
 
 function InitializeSetup: Boolean;
@@ -184,6 +186,25 @@ begin
     Result := True;
 end;
 
+procedure RemoveLegacyInstall;
+var
+  LegacyDir: String;
+  StartMenu: String;
+  DesktopDir: String;
+begin
+  { Same AppId upgrades the previous product. Drop the old folder and shortcuts
+    so the renamed app is the only copy. Settings folders are left alone. }
+  StartMenu := ExpandConstant('{userprograms}');
+  DesktopDir := ExpandConstant('{userdesktop}');
+  DeleteFile(StartMenu + '\Suncomm Control Center.lnk');
+  DeleteFile(DesktopDir + '\Suncomm Control Center.lnk');
+  if DirExists(StartMenu + '\Suncomm Control Center') then
+    DelTree(StartMenu + '\Suncomm Control Center', True, True, True);
+  LegacyDir := ExpandConstant('{localappdata}\SuncommControlCenter');
+  if DirExists(LegacyDir) and (FileExists(LegacyDir + '\SuncommControlCenter.exe') or FileExists(LegacyDir + '\.suncomm-control-center-install')) then
+    DelTree(LegacyDir, True, True, True);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   SetupPath: String;
@@ -191,6 +212,7 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
+  RemoveLegacyInstall;
   if WebView2Installed then
     Exit;
   SetupPath := ExpandConstant('{tmp}\MicrosoftEdgeWebview2Setup.exe');
@@ -218,7 +240,7 @@ begin
     PurgeSettings := True
   else if not UninstallSilent then
   begin
-    if MsgBox('Also delete your Suncomm Control Center settings? Your router passwords and preferences will be removed.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    if MsgBox('Also delete your Liberalis Control Center settings? Your router passwords and preferences will be removed.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       PurgeSettings := True;
   end;
 end;
@@ -226,11 +248,15 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   SettingsDir: String;
+  LegacySettingsDir: String;
 begin
   if (CurUninstallStep = usPostUninstall) and PurgeSettings then
   begin
-    SettingsDir := GetEnv('USERPROFILE') + '\.config\suncomm-ui';
+    SettingsDir := GetEnv('USERPROFILE') + '\.config\liberalis-control-center';
     if DirExists(SettingsDir) then
       DelTree(SettingsDir, True, True, True);
+    LegacySettingsDir := GetEnv('USERPROFILE') + '\.config\suncomm-ui';
+    if DirExists(LegacySettingsDir) then
+      DelTree(LegacySettingsDir, True, True, True);
   end;
 end;

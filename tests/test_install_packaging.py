@@ -29,7 +29,7 @@ NEW_TEXT_FILES = [
     "requirements-desktop.txt",
     "packaging/frozen_entry.py",
     "packaging/build.py",
-    "packaging/suncomm_control_center.spec",
+    "packaging/liberalis_control_center.spec",
     "packaging/requirements-build.txt",
     "packaging/make_icons.py",
     "packaging/linux/AppRun",
@@ -48,7 +48,7 @@ SHELL_SCRIPTS = [
     "install-desktop.sh",
     "uninstall-desktop.sh",
     "run.sh",
-    "SuncommControlCenter",
+    "LiberalisControlCenter",
     "tests/fixtures/keep-suncomm-reachable.sh",
     "packaging/linux/AppRun",
 ]
@@ -100,13 +100,13 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
             "install-desktop.sh",
             "uninstall-desktop.sh",
             "requirements-desktop.txt",
-            "packaging/suncomm_control_center.spec",
+            "packaging/liberalis_control_center.spec",
             "packaging/build.py",
             "packaging/frozen_entry.py",
             "packaging/make_icons.py",
             "packaging/windows/suncomm.iss",
             "packaging/linux/AppRun",
-            "packaging/linux/suncomm-control-center.desktop",
+            "packaging/linux/liberalis-control-center.desktop",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
         ]
@@ -151,7 +151,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertRegex(text, r"pywebview==\d+\.\d+")
 
     def test_spec_bundles_static_and_branding(self):
-        text = (ROOT / "packaging" / "suncomm_control_center.spec").read_text(encoding="utf-8")
+        text = (ROOT / "packaging" / "liberalis_control_center.spec").read_text(encoding="utf-8")
         self.assertIn("static", text)
         self.assertIn("branding.json", text)
         self.assertIn("frozen_entry.py", text)
@@ -171,10 +171,10 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("REQUIRE_BROWSER_TESTS", ci)
         self.assertIn("permissions:", ci)
         self.assertIn("contents: read", ci)
-        self.assertIn("SuncommControlCenter-windows-x64.zip", rel)
-        self.assertIn("SuncommControlCenter-linux-x64.tar.gz", rel)
-        self.assertIn("SuncommControlCenter-macos-arm64.zip", rel)
-        self.assertIn("SuncommControlCenter-Setup-", rel)
+        self.assertIn("LiberalisControlCenter-windows-x64.zip", rel)
+        self.assertIn("LiberalisControlCenter-linux-x64.tar.gz", rel)
+        self.assertIn("LiberalisControlCenter-macos-arm64.zip", rel)
+        self.assertIn("LiberalisControlCenter-Setup-", rel)
         self.assertIn("macos-arm64.dmg", rel)
         self.assertIn("x86_64.AppImage", rel)
         self.assertIn("SHA256SUMS.txt", rel)
@@ -213,7 +213,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         uninstall = (ROOT / "uninstall.sh").read_text(encoding="utf-8")
         self.assertNotRegex(install, r"(?m)^\s*sudo\b")
         self.assertIn("without sudo", install)
-        self.assertIn("~/.config/suncomm-ui", uninstall)
+        self.assertIn("~/.config/liberalis-control-center", uninstall)
         self.assertIn("--purge-config", uninstall)
         ps_install = (ROOT / "install.ps1").read_text(encoding="utf-8")
         ps_uninstall = (ROOT / "uninstall.ps1").read_text(encoding="utf-8")
@@ -224,7 +224,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
     def test_readme_installation_section(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("## Download and install", md)
-        self.assertIn("SuncommControlCenter-Setup-", md)
+        self.assertIn("LiberalisControlCenter-Setup-", md)
         self.assertIn("macos-arm64.dmg", md)
         self.assertIn("x86_64.AppImage", md)
         self.assertIn("./install.sh", md)
@@ -236,13 +236,13 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertLess(md.find("## Download and install"), md.find("git clone"))
         self.assertIn("experimental", md.lower())
         self.assertIn("Open Anyway", md)
-        self.assertIn('"Suncomm Control Center" Not Opened. Apple could not verify "Suncomm Control Center" is free of malware', md)
+        self.assertIn('"Liberalis Control Center" Not Opened. Apple could not verify "Liberalis Control Center" is free of malware', md)
         self.assertIn("administrator password or Touch ID", md)
         self.assertIn("Windows protected your PC", md)
         self.assertIn("Unknown publisher", md)
         self.assertIn("More info", md)
         self.assertIn("Run anyway", md)
-        self.assertIn("Library/Application Support/SuncommControlCenter", (ROOT / "install.sh").read_text(encoding="utf-8"))
+        self.assertIn("Library/Application Support/LiberalisControlCenter", (ROOT / "install.sh").read_text(encoding="utf-8"))
         self.assertIn("Allow executing as program", md)
         self.assertIn("SmartScreen", md)
         self.assertIn("arm64", md)
@@ -255,12 +255,15 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.home = Path(self.tmp.name)
         self.env = dict(os.environ, HOME=str(self.home), XDG_DATA_HOME=str(self.home / ".local" / "share"))
         if sys.platform == "darwin":
-            self.install_dir = self.home / "Library" / "Application Support" / "SuncommControlCenter"
+            self.install_dir = self.home / "Library" / "Application Support" / "LiberalisControlCenter"
         else:
-            self.install_dir = self.home / ".local" / "share" / "suncomm-control-center"
-        cfg = self.home / ".config" / "suncomm-ui"
+            self.install_dir = self.home / ".local" / "share" / "liberalis-control-center"
+        cfg = self.home / ".config" / "liberalis-control-center"
         cfg.mkdir(parents=True)
         (cfg / "config.json").write_text('{"keep": true}\n', encoding="utf-8")
+        legacy = self.home / ".config" / "suncomm-ui"
+        legacy.mkdir(parents=True)
+        (legacy / "config.json").write_text('{"legacy": true}\n', encoding="utf-8")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -292,6 +295,7 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.assertNotEqual(nested.returncode, 0, nested.stdout + nested.stderr)
         self.assertTrue(marker.is_file())
         self.assertEqual(marker.read_text(encoding="utf-8"), before)
+        self.assertTrue((self.home / ".config" / "liberalis-control-center" / "config.json").is_file())
         self.assertTrue((self.home / ".config" / "suncomm-ui" / "config.json").is_file())
 
     def test_mid_copy_failure_leaves_existing_install(self):
@@ -303,17 +307,17 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertTrue(stamp.is_file())
         self.assertEqual(stamp.read_bytes(), before)
-        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+        self.assertTrue((self.install_dir / ".liberalis-control-center-install").is_file())
 
     def test_install_reinstall_and_uninstall_keep_or_purge_settings(self):
         first = self.run_install()
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
-        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
-        self.assertTrue((self.home / ".local" / "bin" / "suncomm-control-center").exists())
+        self.assertTrue((self.install_dir / ".liberalis-control-center-install").is_file())
+        self.assertTrue((self.home / ".local" / "bin" / "liberalis-control-center").exists())
         second = self.run_install()
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
         self.assertEqual(
-            (self.home / ".config" / "suncomm-ui" / "config.json").read_text(encoding="utf-8"),
+            (self.home / ".config" / "liberalis-control-center" / "config.json").read_text(encoding="utf-8"),
             '{"keep": true}\n',
         )
         uninstall = subprocess.run(
@@ -324,6 +328,7 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         )
         self.assertEqual(uninstall.returncode, 0, uninstall.stdout + uninstall.stderr)
         self.assertFalse(self.install_dir.exists())
+        self.assertTrue((self.home / ".config" / "liberalis-control-center" / "config.json").is_file())
         self.assertTrue((self.home / ".config" / "suncomm-ui" / "config.json").is_file())
         again = self.run_install()
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
@@ -334,7 +339,38 @@ class TestUnixInstallerBehavior(unittest.TestCase):
             text=True,
         )
         self.assertEqual(purged.returncode, 0, purged.stdout + purged.stderr)
+        self.assertFalse((self.home / ".config" / "liberalis-control-center").exists())
         self.assertFalse((self.home / ".config" / "suncomm-ui").exists())
+
+    def test_installer_replaces_legacy_named_install(self):
+        if sys.platform == "darwin":
+            legacy_dir = self.home / "Library" / "Application Support" / "SuncommControlCenter"
+            legacy_app = self.home / "Applications" / "Suncomm Control Center.app"
+            legacy_app.mkdir(parents=True)
+        else:
+            legacy_dir = self.home / ".local" / "share" / "suncomm-control-center"
+            desktop = self.home / ".local" / "share" / "applications"
+            desktop.mkdir(parents=True)
+            (desktop / "suncomm-control-center.desktop").write_text("[Desktop Entry]\nName=Suncomm Control Center\n", encoding="utf-8")
+            bindir = self.home / ".local" / "bin"
+            bindir.mkdir(parents=True)
+            (bindir / "suncomm-control-center").write_text("#!/bin/sh\n", encoding="utf-8")
+        legacy_dir.mkdir(parents=True)
+        (legacy_dir / ".suncomm-control-center-install").write_text("suncomm-control-center\nversion=1.7.1\n", encoding="utf-8")
+        (legacy_dir / "suncomm_ui.py").write_text("# leftover\n", encoding="utf-8")
+        proc = self.run_install()
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue(self.install_dir.is_dir())
+        self.assertFalse(legacy_dir.exists())
+        self.assertTrue((self.home / ".config" / "suncomm-ui" / "config.json").is_file())
+        if sys.platform == "darwin":
+            self.assertFalse((self.home / "Applications" / "Suncomm Control Center.app").exists())
+            self.assertTrue((self.home / "Applications" / "Liberalis Control Center.app").is_dir())
+        else:
+            self.assertFalse((self.home / ".local" / "share" / "applications" / "suncomm-control-center.desktop").exists())
+            self.assertTrue((self.home / ".local" / "share" / "applications" / "liberalis-control-center.desktop").is_file())
+            self.assertFalse((self.home / ".local" / "bin" / "suncomm-control-center").exists())
+            self.assertTrue((self.home / ".local" / "bin" / "liberalis-control-center").exists())
 
 
 class TestArchiveNotices(unittest.TestCase):
@@ -347,7 +383,7 @@ class TestArchiveNotices(unittest.TestCase):
             return
         dist = ROOT / "dist"
         dist.mkdir(exist_ok=True)
-        dummy = dist / "SuncommControlCenter"
+        dummy = dist / "LiberalisControlCenter"
         dummy.write_bytes(b"\x7fELF-dummy")
         dummy.chmod(0o755)
         out = Path(tempfile_mod.mkdtemp(prefix="scc-archive-"))
@@ -359,17 +395,17 @@ class TestArchiveNotices(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            archive = out / "SuncommControlCenter-linux-x64.tar.gz"
+            archive = out / "LiberalisControlCenter-linux-x64.tar.gz"
             self.assertTrue(archive.is_file())
             import tarfile
 
             with tarfile.open(archive, "r:gz") as tf:
                 names = set(tf.getnames())
             for needed in (
-                "SuncommControlCenter-linux-x64/LICENSE",
-                "SuncommControlCenter-linux-x64/OFL.txt",
-                "SuncommControlCenter-linux-x64/THIRD_PARTY_NOTICES.txt",
-                "SuncommControlCenter-linux-x64/README.txt",
+                "LiberalisControlCenter-linux-x64/LICENSE",
+                "LiberalisControlCenter-linux-x64/OFL.txt",
+                "LiberalisControlCenter-linux-x64/THIRD_PARTY_NOTICES.txt",
+                "LiberalisControlCenter-linux-x64/README.txt",
             ):
                 self.assertIn(needed, names)
         finally:
@@ -379,7 +415,7 @@ class TestArchiveNotices(unittest.TestCase):
 
 class TestCliFlags(unittest.TestCase):
     def test_launcher_documents_demo_browser_and_port(self):
-        text = (ROOT / "SuncommControlCenter").read_text(encoding="utf-8")
+        text = (ROOT / "LiberalisControlCenter").read_text(encoding="utf-8")
         self.assertIn("--demo", text)
         self.assertIn("--browser", text)
         self.assertIn("--port", text)

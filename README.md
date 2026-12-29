@@ -30,7 +30,7 @@ Five layouts are available: Classic, Merlin, GL.iNet and Signal Wall arrived in 
 - **Signal Wall:** a dense telemetry wall with a top navigation bar.
 - **LuCI:** a technical, minimal layout inspired by OpenWrt's LuCI (added in v1.5).
 
-The layout changes right away, without a reload. It is saved in this browser and in the app settings (`ui_layout` in `~/.config/suncomm-ui/config.json`).
+The layout changes right away, without a reload. It is saved in this browser and in the app settings (`ui_layout` in `~/.config/liberalis-control-center/config.json`).
 
 ## Supported hardware
 
@@ -57,35 +57,35 @@ On Windows, saved settings live under your user profile folder and rely on that 
 
 ### Windows (experimental)
 
-1. Download `SuncommControlCenter-Setup-<version>.exe`.
+1. Download `LiberalisControlCenter-Setup-<version>.exe`.
 2. Double-click the file.
 3. Windows SmartScreen will likely show **Windows protected your PC** and **Unknown publisher**, because the setup file is unsigned. Click **More info**, then **Run anyway**.
 4. Follow the setup window. It installs for your user only, so Windows should not ask for an administrator password. If the Microsoft Edge WebView2 Runtime is missing, setup installs it for your user.
 5. Leave **Create a desktop shortcut** unchecked unless you want one. The Start Menu shortcut is always created.
-6. Open **Suncomm Control Center** from the Start Menu.
+6. Open **Liberalis Control Center** from the Start Menu.
 
-To uninstall, open **Settings → Apps → Installed apps**, choose **Suncomm Control Center**, and uninstall. Setup asks whether to also delete your settings. The default answer is No, so router passwords and preferences stay unless you choose Yes.
+To uninstall, open **Settings → Apps → Installed apps**, choose **Liberalis Control Center**, and uninstall. Setup asks whether to also delete your settings. The default answer is No, so router passwords and preferences stay unless you choose Yes.
 
 ### macOS Apple Silicon / arm64 only (experimental)
 
-1. Download `SuncommControlCenter-<version>-macos-arm64.dmg`.
+1. Download `LiberalisControlCenter-<version>-macos-arm64.dmg`.
 2. Double-click the disk image.
-3. Drag **Suncomm Control Center** onto the **Applications** folder in that window.
-4. Open **Suncomm Control Center** from Applications.
-5. The first launch is blocked because the app is not notarized. The dialog reads: **"Suncomm Control Center" Not Opened. Apple could not verify "Suncomm Control Center" is free of malware**. Click **Done**.
-6. Open **System Settings → Privacy & Security**, then click **Open Anyway** next to the Suncomm Control Center message. macOS asks for your administrator password or Touch ID. Confirm **Open**.
+3. Drag **Liberalis Control Center** onto the **Applications** folder in that window.
+4. Open **Liberalis Control Center** from Applications.
+5. The first launch is blocked because the app is not notarized. The dialog reads: **"Liberalis Control Center" Not Opened. Apple could not verify "Liberalis Control Center" is free of malware**. Click **Done**.
+6. Open **System Settings → Privacy & Security**, then click **Open Anyway** next to the Liberalis Control Center message. macOS asks for your administrator password or Touch ID. Confirm **Open**.
 
-To uninstall, drag **Suncomm Control Center** from Applications to the Trash. Saved settings stay in `~/.config/suncomm-ui` unless you delete that folder yourself.
+To uninstall, drag **Liberalis Control Center** from Applications to the Trash. Saved settings stay in `~/.config/liberalis-control-center` unless you delete that folder yourself.
 
 ### Linux
 
-1. Download `SuncommControlCenter-<version>-x86_64.AppImage`.
+1. Download `LiberalisControlCenter-<version>-x86_64.AppImage`.
 2. Right-click the file, open **Properties**, and turn on **Allow executing as program**. On some file managers the checkbox is **Allow executing file as program**.
-3. Double-click the AppImage to start Suncomm Control Center.
+3. Double-click the AppImage to start Liberalis Control Center.
 
 The AppImage tries to open a desktop window. If this computer does not have the window toolkit, it opens in your browser instead.
 
-To uninstall, delete the AppImage. Saved settings stay in `~/.config/suncomm-ui` unless you delete that folder yourself.
+To uninstall, delete the AppImage. Saved settings stay in `~/.config/liberalis-control-center` unless you delete that folder yourself.
 
 Each release also includes `SHA256SUMS.txt`, `LICENSE`, `OFL.txt`, and `THIRD_PARTY_NOTICES.txt`.
 
@@ -99,29 +99,29 @@ The desktop window starts a local backend on this computer only, waits until tha
 
 These steps are for people who already use a terminal. Normal installs should use the downloads above.
 
-You need **Python 3.10 or newer**. The scripts create a private `.venv`, install the desktop window library, and add a menu / Start Menu entry. Re-running the installer upgrades in place. None of these steps need administrator rights, and none of them change saved router settings in `~/.config/suncomm-ui`.
+You need **Python 3.10 or newer**. The scripts create a private `.venv`, install the desktop window library, and add a menu / Start Menu entry. Re-running the installer upgrades in place. None of these steps need administrator rights, and none of them change saved router settings in `~/.config/liberalis-control-center`. On first run, settings from the previous `~/.config/suncomm-ui` folder are copied into the new folder.
 
 **Linux and macOS**
 
 ```
-git clone https://github.com/jameslapc/suncomm-control-center.git
-cd suncomm-control-center
+git clone https://github.com/jameslapc/liberalis-control-center.git
+cd liberalis-control-center
 ./install.sh
 ```
 
 **Windows**
 
 ```
-git clone https://github.com/jameslapc/suncomm-control-center.git
-cd suncomm-control-center
+git clone https://github.com/jameslapc/liberalis-control-center.git
+cd liberalis-control-center
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 Add a Desktop shortcut with `-Desktop`. If Python is missing, install it from [python.org](https://www.python.org/downloads/) or with `winget install Python.Python.3.12`.
 
-- Linux copies the app to `~/.local/share/suncomm-control-center`, adds **Suncomm Control Center** to the applications menu, and installs the `suncomm-control-center` command in `~/.local/bin`.
-- macOS copies the app to `~/Library/Application Support/SuncommControlCenter` and adds a clickable **Suncomm Control Center.app** in `~/Applications`.
-- Windows copies the app to `%LOCALAPPDATA%\SuncommControlCenter` and uses `pythonw.exe` so no console window flashes open.
+- Linux copies the app to `~/.local/share/liberalis-control-center`, adds **Liberalis Control Center** to the applications menu, and installs the `liberalis-control-center` command in `~/.local/bin`.
+- macOS copies the app to `~/Library/Application Support/LiberalisControlCenter` and adds a clickable **Liberalis Control Center.app** in `~/Applications`.
+- Windows copies the app to `%LOCALAPPDATA%\LiberalisControlCenter` and uses `pythonw.exe` so no console window flashes open.
 
 If the Linux desktop window toolkit is missing, the installer still finishes and the app opens in your browser. Distro packages that enable the native window:
 
@@ -129,12 +129,12 @@ If the Linux desktop window toolkit is missing, the installer still finishes and
 - Fedora: `python3-gobject` `gtk3` `webkit2gtk4.1`
 - Arch Linux: `python-gobject` `webkit2gtk-4.1` `gtk3`
 
-Release archives for developers are also published: `SuncommControlCenter-windows-x64.zip`, `SuncommControlCenter-macos-arm64.zip`, and `SuncommControlCenter-linux-x64.tar.gz`.
+Release archives for developers are also published: `LiberalisControlCenter-windows-x64.zip`, `LiberalisControlCenter-macos-arm64.zip`, and `LiberalisControlCenter-linux-x64.tar.gz`.
 
 **Uninstall a source install**
 
 ```
-# Linux / macOS — keeps ~/.config/suncomm-ui
+# Linux / macOS — keeps ~/.config/liberalis-control-center
 ./uninstall.sh
 # also delete saved settings
 ./uninstall.sh --purge-config
@@ -161,14 +161,14 @@ python3 -m venv .venv
 
 Or, after the virtual environment exists:
 
-    ./SuncommControlCenter --demo
+    ./LiberalisControlCenter --demo
 
 ### Browser mode (optional)
 
 If the desktop window toolkit is missing, you can still use the app in a browser on the same computer:
 
     ./run.sh --browser --demo
-    suncomm-control-center --browser --demo --port 8790
+    liberalis-control-center --browser --demo --port 8790
 
 Browser mode listens only on 127.0.0.1 (port 8790 by default).
 
@@ -181,7 +181,7 @@ The Exo 2 font is bundled under the SIL Open Font License (see static/fonts/OFL.
 Created and directed by jameslapc.
 Code written with Grok (xAI). Code review and security testing with Claude (Anthropic).
 
-This is an independent project. It is not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic.
+This is an independent project. It is not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic. Suncomm is a trademark of its owner.
 
 ## New in v1.5
 

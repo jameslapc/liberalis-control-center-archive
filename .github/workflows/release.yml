@@ -95,9 +95,9 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
-          $built = Start-Process -FilePath .\dist\SuncommControlCenter.exe -ArgumentList "--check" -Wait -PassThru
+          $built = Start-Process -FilePath .\dist\LiberalisControlCenter.exe -ArgumentList "--check" -Wait -PassThru
           if ($built.ExitCode -ne 0) { throw "Windows --check failed with exit $($built.ExitCode)" }
-          $proc = Start-Process -FilePath .\dist\SuncommControlCenter.exe -ArgumentList @("--browser","--demo","--port","18790") -PassThru
+          $proc = Start-Process -FilePath .\dist\LiberalisControlCenter.exe -ArgumentList @("--browser","--demo","--port","18790") -PassThru
           $ok = $false
           for ($i = 0; $i -lt 20; $i++) {
             try {
@@ -108,14 +108,14 @@ jobs:
           }
           Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
           if (-not $ok) { throw "Demo server did not serve the app page" }
-          $setup = Get-ChildItem dist/release/SuncommControlCenter-Setup-*.exe | Select-Object -First 1
-          $installDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenterSmoke"
-          $settings = Join-Path $env:USERPROFILE ".config\suncomm-ui"
+          $setup = Get-ChildItem dist/release/LiberalisControlCenter-Setup-*.exe | Select-Object -First 1
+          $installDir = Join-Path $env:LOCALAPPDATA "LiberalisControlCenterSmoke"
+          $settings = Join-Path $env:USERPROFILE ".config\liberalis-control-center"
           New-Item -ItemType Directory -Force -Path $settings | Out-Null
           Set-Content -Path (Join-Path $settings "config.json") -Value '{"keep":true}'
           $setupProc = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$installDir") -Wait -PassThru
           if ($setupProc.ExitCode -ne 0) { throw "Silent install failed with exit $($setupProc.ExitCode)" }
-          $exe = Join-Path $installDir "SuncommControlCenter.exe"
+          $exe = Join-Path $installDir "LiberalisControlCenter.exe"
           if (-not (Test-Path $exe)) { throw "Installed app is missing: $exe" }
           $check = Start-Process -FilePath $exe -ArgumentList "--check" -Wait -PassThru
           if ($check.ExitCode -ne 0) { throw "Installed app --check failed with exit $($check.ExitCode)" }
@@ -128,8 +128,8 @@ jobs:
         with:
           name: windows-x64
           path: |
-            dist/release/SuncommControlCenter-Setup-*.exe
-            dist/release/SuncommControlCenter-windows-x64.zip
+            dist/release/LiberalisControlCenter-Setup-*.exe
+            dist/release/LiberalisControlCenter-windows-x64.zip
 
   linux:
     name: Linux x64 AppImage
@@ -153,8 +153,8 @@ jobs:
       - name: Check binary, demo server, and AppImage
         run: |
           set -euo pipefail
-          ./dist/SuncommControlCenter --check
-          ./dist/SuncommControlCenter --browser --demo --port 18790 &
+          ./dist/LiberalisControlCenter --check
+          ./dist/LiberalisControlCenter --browser --demo --port 18790 &
           pid=$!
           ok=0
           for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
@@ -169,7 +169,7 @@ jobs:
             echo "Demo server did not serve the app page" >&2
             exit 1
           fi
-          APP=$(ls dist/release/SuncommControlCenter-*-x86_64.AppImage)
+          APP=$(ls dist/release/LiberalisControlCenter-*-x86_64.AppImage)
           chmod +x "$APP"
           "$APP" --appimage-extract-and-run --check
 
@@ -178,8 +178,8 @@ jobs:
         with:
           name: linux-x64
           path: |
-            dist/release/SuncommControlCenter-*-x86_64.AppImage
-            dist/release/SuncommControlCenter-linux-x64.tar.gz
+            dist/release/LiberalisControlCenter-*-x86_64.AppImage
+            dist/release/LiberalisControlCenter-linux-x64.tar.gz
 
   macos:
     name: macOS arm64 dmg
@@ -203,7 +203,7 @@ jobs:
       - name: Check binary, demo server, and dmg
         run: |
           set -euo pipefail
-          APP="dist/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter"
+          APP="dist/Liberalis Control Center.app/Contents/MacOS/LiberalisControlCenter"
           "$APP" --check
           "$APP" --browser --demo --port 18790 &
           pid=$!
@@ -220,12 +220,12 @@ jobs:
             echo "Demo server did not serve the app page" >&2
             exit 1
           fi
-          DMG=$(ls dist/release/SuncommControlCenter-*-macos-arm64.dmg)
+          DMG=$(ls dist/release/LiberalisControlCenter-*-macos-arm64.dmg)
           mkdir -p /tmp/scc-dmg /tmp/scc-apps
           hdiutil attach -nobrowse -mountpoint /tmp/scc-dmg "$DMG"
           test -L /tmp/scc-dmg/Applications
-          cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
-          "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
+          cp -R "/tmp/scc-dmg/Liberalis Control Center.app" /tmp/scc-apps/
+          "/tmp/scc-apps/Liberalis Control Center.app/Contents/MacOS/LiberalisControlCenter" --check
           hdiutil detach /tmp/scc-dmg
 
       - name: Upload macOS artifacts
@@ -233,8 +233,8 @@ jobs:
         with:
           name: macos-arm64
           path: |
-            dist/release/SuncommControlCenter-*-macos-arm64.dmg
-            dist/release/SuncommControlCenter-macos-arm64.zip
+            dist/release/LiberalisControlCenter-*-macos-arm64.dmg
+            dist/release/LiberalisControlCenter-macos-arm64.zip
 
   publish:
     name: Checksums and GitHub Release
@@ -267,12 +267,12 @@ jobs:
       - name: Write SHA256SUMS.txt
         run: |
           cd dist/release
-          sha256sum SuncommControlCenter-Setup-*.exe \
-                    SuncommControlCenter-*-x86_64.AppImage \
-                    SuncommControlCenter-*-macos-arm64.dmg \
-                    SuncommControlCenter-windows-x64.zip \
-                    SuncommControlCenter-linux-x64.tar.gz \
-                    SuncommControlCenter-macos-arm64.zip > SHA256SUMS.txt
+          sha256sum LiberalisControlCenter-Setup-*.exe \
+                    LiberalisControlCenter-*-x86_64.AppImage \
+                    LiberalisControlCenter-*-macos-arm64.dmg \
+                    LiberalisControlCenter-windows-x64.zip \
+                    LiberalisControlCenter-linux-x64.tar.gz \
+                    LiberalisControlCenter-macos-arm64.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload combined release artifacts
@@ -286,16 +286,16 @@ jobs:
         uses: softprops/action-gh-release@72f2c25fcb47643c292f7107632f7a47c1df5cd8 # v2.3.2
         with:
           files: |
-            dist/release/SuncommControlCenter-Setup-*.exe
-            dist/release/SuncommControlCenter-*-x86_64.AppImage
-            dist/release/SuncommControlCenter-*-macos-arm64.dmg
-            dist/release/SuncommControlCenter-windows-x64.zip
-            dist/release/SuncommControlCenter-linux-x64.tar.gz
-            dist/release/SuncommControlCenter-macos-arm64.zip
+            dist/release/LiberalisControlCenter-Setup-*.exe
+            dist/release/LiberalisControlCenter-*-x86_64.AppImage
+            dist/release/LiberalisControlCenter-*-macos-arm64.dmg
+            dist/release/LiberalisControlCenter-windows-x64.zip
+            dist/release/LiberalisControlCenter-linux-x64.tar.gz
+            dist/release/LiberalisControlCenter-macos-arm64.zip
             dist/release/SHA256SUMS.txt
           fail_on_unmatched_files: true
           generate_release_notes: true
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           body: |
             Source archive for this tag:
-            https://github.com/jameslapc/suncomm-control-center/archive/refs/tags/${{ github.ref_name }}.tar.gz
+            https://github.com/jameslapc/liberalis-control-center/archive/refs/tags/${{ github.ref_name }}.tar.gz

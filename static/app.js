@@ -201,8 +201,8 @@
   }
 
   // Branding comes from branding.json through the backend (status.branding).
-  const brand = { theme: "plain", app_name: "Suncomm Control Center", brand_line: "", logo: "router", logo_file: "brand/router-icon.svg", accents: false,
-    tagline: "For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel." };
+  const brand = { theme: "plain", app_name: "Liberalis Control Center", brand_line: "", logo: "router", logo_file: "brand/router-icon.svg", accents: false,
+    tagline: "For the Suncomm O8 Ultra. Independent project, not affiliated with or endorsed by Suncomm. Suncomm is a trademark of its owner." };
 
   function applyBranding(b) {
     Object.assign(brand, b || {});
@@ -1154,8 +1154,8 @@
           toast("Could not copy automatically — select from the preview box.", "warn");
         }
       };
-      $("#btnDlDiagJson").onclick = async () => { try { await window.SCC_API.download("/api/diagnostics/export.json", "suncomm-diagnostics-sanitized.json"); } catch (e) { toast(e.message, "bad"); } };
-      $("#btnDlDiagMd").onclick = async () => { try { await window.SCC_API.download("/api/diagnostics/export.md", "suncomm-diagnostics-sanitized.md"); } catch (e) { toast(e.message, "bad"); } };
+      $("#btnDlDiagJson").onclick = async () => { try { await window.SCC_API.download("/api/diagnostics/export.json", "liberalis-diagnostics-sanitized.json"); } catch (e) { toast(e.message, "bad"); } };
+      $("#btnDlDiagMd").onclick = async () => { try { await window.SCC_API.download("/api/diagnostics/export.md", "liberalis-diagnostics-sanitized.md"); } catch (e) { toast(e.message, "bad"); } };
 
       const _AT_WRITE_RE = /^AT\+(?:CFUN|QCFG|EGMR|CGDCONT|QNWPREFCFG|QNWLOCK)\b/i;
       async function _execAt(cmd) {
@@ -1185,7 +1185,7 @@
       $("#btnSendAt").onclick = () => sendAt($("#atInput").value);
       $("#atInput").onkeydown = (e) => { if (e.key === "Enter") sendAt($("#atInput").value); };
       $$(".at-preset").forEach(b => b.onclick = () => { $("#atInput").value = b.dataset.cmd; sendAt(b.dataset.cmd); });
-      $("#btnSnap").onclick = async () => { try { await window.SCC_API.download("/api/snapshot", "suncomm-snapshot.json"); } catch (e) { toast(e.message, "bad"); } };
+      $("#btnSnap").onclick = async () => { try { await window.SCC_API.download("/api/snapshot", "liberalis-snapshot.json"); } catch (e) { toast(e.message, "bad"); } };
       $("#btnReloadSms").onclick = () => renderConsole();
       $$(".sms-del").forEach(b => b.onclick = async () => {
         const main = $("#content");
@@ -1246,7 +1246,7 @@
 
     main.innerHTML =
       '<div class="section-gap"><div class="card">' +
-        '<div class="card-head"><div><div class="card-title"><svg><use href="#i-conn"/></svg>Suncomm O8 Ultra Connection</div><div class="card-sub">Stored locally in <span class="mono">~/.config/suncomm-ui/config.json</span> with <span class="mono">0600</span> permissions.</div></div>' +
+        '<div class="card-head"><div><div class="card-title"><svg><use href="#i-conn"/></svg>Suncomm O8 Ultra Connection</div><div class="card-sub">Stored locally in <span class="mono">~/.config/liberalis-control-center/config.json</span> with <span class="mono">0600</span> permissions.</div></div>' +
         '<span class="badge ' + (cfg.mode === "demo" ? "warn" : "ok") + '">' + esc(cfg.mode.toUpperCase()) + '</span></div>' +
         '<div class="grid grid-2">' +
           '<label class="field">Transport Mode<select id="cMode">' +
@@ -1643,7 +1643,7 @@
     bindCaseB();
     bindSnippetCopy();
     const rep = $("#keepReportDl");
-    if (rep) rep.onclick = async (ev) => { ev.preventDefault(); try { await window.SCC_API.download("/api/keep/report", "suncomm-probe-report.json"); } catch (e) { toast(e.message, "bad"); } };
+    if (rep) rep.onclick = async (ev) => { ev.preventDefault(); try { await window.SCC_API.download("/api/keep/report", "liberalis-probe-report.json"); } catch (e) { toast(e.message, "bad"); } };
 
     $("#keepMerlin").onclick = async () => {
       const q = new URLSearchParams({ asus_ip: $("#keepAsusIp").value, prefix: $("#keepPrefix").value, asus_lan_ip: $("#keepLanIp").value, asus_lan_prefix: $("#keepLanPrefix").value });

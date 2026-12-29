@@ -47,8 +47,8 @@ def write_ico(path: Path, png_path: Path) -> None:
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    png = OUT / "suncomm-control-center.png"
-    ico = OUT / "suncomm-control-center.ico"
+    png = OUT / "liberalis-control-center.png"
+    ico = OUT / "liberalis-control-center.ico"
     write_png(png)
     write_ico(ico, png)
     print(f"Wrote {png}")

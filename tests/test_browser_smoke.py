@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 jameslapc
-"""Real headless-browser smoke test for Suncomm Control Center (demo mode).
+"""Real headless-browser smoke test for Liberalis Control Center (demo mode).
 
 Starts suncomm_ui.py --demo on an ephemeral port, opens headless Chromium through
 Playwright, visits all 10 tabs in all 5 layouts, and presses the Bands / Network
@@ -53,7 +53,7 @@ class BrowserSmoke(unittest.TestCase):
         cls.port = free_port()
         # Serve in-process. macOS CI child processes have failed to bind the demo port.
         cls._saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
-        ui.CONFIG_DIR = Path(cls.home) / ".config" / "suncomm-ui"
+        ui.CONFIG_DIR = Path(cls.home) / ".config" / "liberalis-control-center"
         ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
         ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-previous.json"
         cls.app = ui.SuncommApp(force_demo=True)

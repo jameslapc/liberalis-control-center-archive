@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Remove the current-user install of Suncomm Control Center.
-# Settings in ~/.config/suncomm-ui are kept unless you pass --purge-config.
+# Remove the current-user install of Liberalis Control Center.
+# Settings in ~/.config/liberalis-control-center are kept unless you pass --purge-config.
 #
 #   ./uninstall.sh
 #   ./uninstall.sh --purge-config
@@ -37,15 +37,15 @@ os_name() {
 }
 
 linux_install_dir() {
-  echo "${XDG_DATA_HOME:-$HOME/.local/share}/suncomm-control-center"
+  echo "${XDG_DATA_HOME:-$HOME/.local/share}/liberalis-control-center"
 }
 
 macos_install_dir() {
-  echo "$HOME/Library/Application Support/SuncommControlCenter"
+  echo "$HOME/Library/Application Support/LiberalisControlCenter"
 }
 
 removed=0
-MARKER_NAME=".suncomm-control-center-install"
+MARKER_NAME=".liberalis-control-center-install"
 
 remove_path() {
   local p=$1
@@ -62,7 +62,7 @@ remove_install_dir() {
     return 0
   fi
   if [ ! -f "$d/$MARKER_NAME" ]; then
-    die "Refusing to delete $d because it is not a Suncomm Control Center install
+    die "Refusing to delete $d because it is not a Liberalis Control Center install
 (missing $MARKER_NAME)."
   fi
   remove_path "$d"
@@ -71,6 +71,10 @@ remove_install_dir() {
 # Linux menu entry, icon, and CLI symlink.
 APP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+remove_path "$APP_DIR/liberalis-control-center.desktop"
+remove_path "$ICON_DIR/liberalis-control-center.svg"
+remove_path "$HOME/.local/bin/liberalis-control-center"
+# Previous app name, if a leftover install is still present.
 remove_path "$APP_DIR/suncomm-control-center.desktop"
 remove_path "$ICON_DIR/suncomm-control-center.svg"
 remove_path "$HOME/.local/bin/suncomm-control-center"
@@ -84,22 +88,38 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 # macOS clickable app bundle.
+remove_path "$HOME/Applications/Liberalis Control Center.app"
 remove_path "$HOME/Applications/Suncomm Control Center.app"
 
 # Installed app files and the isolated virtual environment.
 remove_install_dir "$(linux_install_dir)"
 remove_install_dir "$(macos_install_dir)"
 
+remove_legacy_install_dir() {
+  local d=$1
+  if [ ! -d "$d" ]; then
+    return 0
+  fi
+  if [ ! -f "$d/.suncomm-control-center-install" ]; then
+    return 0
+  fi
+  remove_path "$d"
+}
+
+remove_legacy_install_dir "${XDG_DATA_HOME:-$HOME/.local/share}/suncomm-control-center"
+remove_legacy_install_dir "$HOME/Library/Application Support/SuncommControlCenter"
+
 if [ "$PURGE" -eq 1 ]; then
+  remove_path "$HOME/.config/liberalis-control-center"
   remove_path "$HOME/.config/suncomm-ui"
-  echo "Removed saved settings in ~/.config/suncomm-ui."
+  echo "Removed saved settings in ~/.config/liberalis-control-center."
 else
-  echo "Saved settings in ~/.config/suncomm-ui were kept."
+  echo "Saved settings in ~/.config/liberalis-control-center were kept."
   echo "To delete them too, run: uninstall.sh --purge-config"
 fi
 
 if [ "$removed" -eq 0 ]; then
-  echo "Nothing else to remove. Suncomm Control Center does not appear to be installed."
+  echo "Nothing else to remove. Liberalis Control Center does not appear to be installed."
 else
-  echo "Suncomm Control Center has been uninstalled."
+  echo "Liberalis Control Center has been uninstalled."
 fi
