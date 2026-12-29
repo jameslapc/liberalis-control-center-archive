@@ -140,7 +140,8 @@ class TestEditionHygiene(unittest.TestCase):
         if branding.get("theme") != "plain":
             self.skipTest("branded edition")
         # Distro names such as Fedora are allowed: install hints name supported systems.
-        pat = re.compile(r"lib" + "eralis|\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
+        # The public product name is Liberalis Control Center, so that word is allowed.
+        pat = re.compile(r"\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
         for p in self.files():
             m = pat.search(p.read_text(encoding="utf-8", errors="ignore"))
             self.assertIsNone(m, f"{p.relative_to(ROOT)}: {m.group(0) if m else ''}")
