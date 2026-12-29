@@ -101,16 +101,21 @@ class TestRenameMigration(unittest.TestCase):
 
     def test_load_config_migrates_when_using_the_default_folder(self):
         home = self.root / "home"
-        legacy = home / ".config" / "suncomm-ui"
-        dest = home / ".config" / "liberalis-control-center"
-        self._write(legacy, "config.json", json.dumps({"mode": "wapi", "password": "saved-login", "host": "192.168.88.1"}))
+        home.mkdir(parents=True)
         saved = {
-            "home": os.environ.get("HOME"),
+            "HOME": os.environ.get("HOME"),
+            "USERPROFILE": os.environ.get("USERPROFILE"),
             "CONFIG_DIR": ui.CONFIG_DIR,
             "CONFIG_PATH": ui.CONFIG_PATH,
         }
         try:
+            # Path.home() follows HOME on Unix and USERPROFILE on Windows.
             os.environ["HOME"] = str(home)
+            os.environ["USERPROFILE"] = str(home)
+            self.assertEqual(Path.home().resolve(), home.resolve())
+            legacy = Path.home() / ".config" / "suncomm-ui"
+            dest = ui.default_config_dir()
+            self._write(legacy, "config.json", json.dumps({"mode": "wapi", "password": "saved-login", "host": "192.168.88.1"}))
             ui.CONFIG_DIR = dest
             ui.CONFIG_PATH = dest / "config.json"
             cfg = ui.load_config()
@@ -118,10 +123,11 @@ class TestRenameMigration(unittest.TestCase):
             self.assertTrue((dest / "config.json").is_file())
             self.assertTrue((legacy / "config.json").is_file())
         finally:
-            if saved["home"] is None:
-                os.environ.pop("HOME", None)
-            else:
-                os.environ["HOME"] = saved["home"]
+            for key in ("HOME", "USERPROFILE"):
+                if saved[key] is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = saved[key]
             ui.CONFIG_DIR = saved["CONFIG_DIR"]
             ui.CONFIG_PATH = saved["CONFIG_PATH"]
 
