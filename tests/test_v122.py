@@ -67,7 +67,8 @@ class TestSimLockBeforePassthrough(SimBase):
         p = ui._sim_saved_path()
         self.assertTrue(p.exists())
         self.assertEqual(p.parent, ui.CONFIG_DIR)
-        self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o600)
         import json
         saved = json.loads(p.read_text())["values"]
         self.assertEqual(saved["simslot"], "0")

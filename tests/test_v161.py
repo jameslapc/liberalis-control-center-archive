@@ -336,8 +336,9 @@ class TestHigh14HistoryIsolationAndPermissions(BaseV161):
         app.update_config({"mode": "wapi"})
         db_file = live_dir / "signal_history.db"
         self.assertTrue(db_file.exists())
-        self.assertEqual(stat.S_IMODE(live_dir.stat().st_mode), 0o700)
-        self.assertEqual(stat.S_IMODE(db_file.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(live_dir.stat().st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(db_file.stat().st_mode), 0o600)
 
         # Record a real sample in live mode
         app.signal_history.record_sample(app.demo.get_overview(), ts=1700000000.0)
@@ -434,7 +435,8 @@ class TestHigh15And17AndWatchdogAndBundle(BaseV161):
         r1 = ctl.evaluate_check(cfg, passed=False, now=10000.0, radio_reset_fn=boom)
         self.assertEqual(r1["action_taken"], "radio_reset_failed")
         self.assertEqual(ctl.get_state(cfg, now=10010.0)["resets_last_hour"], 1)
-        self.assertEqual(stat.S_IMODE(st_path.stat().st_mode), 0o600)
+        if sys.platform != "win32":
+            self.assertEqual(stat.S_IMODE(st_path.stat().st_mode), 0o600)
 
         # New instance after restart still enforces cooldown!
         ctl2 = v15.WatchdogController(state_path=st_path)

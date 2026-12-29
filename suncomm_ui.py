@@ -7,8 +7,9 @@ Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
 The Python side uses only the standard library. The desktop window
-(desktop_app.py) uses pywebview and opens no local port. The optional
-local web server (--port, for demo checks and tests) binds to 127.0.0.1.
+(desktop_app.py) uses pywebview and a local backend on 127.0.0.1.
+The optional local web server (--port, for demo checks and tests) also
+binds to 127.0.0.1.
 """
 from __future__ import annotations
 
@@ -47,10 +48,11 @@ from typing import Any
 
 APP_VERSION = "1.6.3"
 
-WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in v1.6.2 (preview only; the background "
-                            "monitoring loop ships in v1.7). Other preview settings can still be saved with enabled: false.")
-CASEB_DISABLED_MSG = ("Automated Suncomm-side Case B apply is disabled in v1.6.2. Use the Case A downstream-router "
+WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in this release (preview only; the background "
+                            "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")
+CASEB_DISABLED_MSG = ("Automated Suncomm-side Case B apply is disabled in this release. Use the Case A downstream-router "
                       "guides on the Passthrough tab. Surgical Case B Undo is still available.")
+WINDOWS_PASSWORD_SSH_MSG = "Password SSH is not supported on Windows yet. Use Web API mode or SSH key auth."
 
 
 def _watchdog_wants_enable(body: Any) -> bool:
@@ -63,7 +65,19 @@ def _watchdog_wants_enable(body: Any) -> bool:
 DEFAULT_PORT = 8790
 DEFAULT_HOST = "192.168.88.1"
 ZERO_SID = "00000000000000000000000000000000"
-STATIC_DIR = Path(__file__).resolve().parent / "static"
+def resource_root() -> Path:
+    """Return the folder that holds static/ and branding.json.
+
+    Source checkouts use the directory next to this file. PyInstaller builds
+    set sys._MEIPASS to the unpacked bundle folder, so frozen apps look there.
+    """
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root:
+        return Path(frozen_root)
+    return Path(__file__).resolve().parent
+
+
+STATIC_DIR = resource_root() / "static"
 CONFIG_DIR = Path.home() / ".config" / "suncomm-ui"
 CONFIG_PATH = CONFIG_DIR / "config.json"
 
@@ -1018,6 +1032,47 @@ def redact_config(cfg: dict[str, Any]) -> dict[str, Any]:
 # Latency & Jitter Probe (stdlib)
 # ---------------------------------------------------------------------------
 
+def ping_command(target: str, count: int, platform: str | None = None) -> list[str]:
+    """Return the OS-specific ping argv. macOS -W is milliseconds; Windows uses -n/-w."""
+    plat = platform or sys.platform
+    if plat == "win32":
+        return ["ping", "-n", str(count), "-w", "2000", target]
+    if plat == "darwin":
+        return ["ping", "-c", str(count), "-W", "2000", target]
+    return ["ping", "-c", str(count), "-W", "2", target]
+
+
+def parse_ping_output(stdout: str, count: int, platform: str | None = None) -> tuple[list[float], float]:
+    """Parse ping stdout into (samples_ms, loss_pct) for Linux, macOS, and Windows."""
+    plat = platform or sys.platform
+    samples: list[float] = []
+    text = stdout or ""
+    if plat == "win32":
+        for m in re.finditer(r"time[=<]\s*([\d.]+)\s*ms", text, re.I):
+            samples.append(float(m.group(1)))
+        m_avg = re.search(r"Average\s*=\s*([\d.]+)\s*ms", text, re.I)
+        m_loss = re.search(r"\((\d+)%\s*loss\)", text, re.I)
+        if m_loss:
+            loss_pct = float(m_loss.group(1))
+        elif samples:
+            loss_pct = round((1.0 - len(samples) / count) * 100.0, 1)
+        else:
+            loss_pct = 100.0
+        if not samples and m_avg:
+            samples.append(float(m_avg.group(1)))
+        return samples, loss_pct
+    for m in re.finditer(r"time=([\d.]+)\s*ms", text):
+        samples.append(float(m.group(1)))
+    m_loss = re.search(r"([\d.]+)%\s+packet loss", text)
+    if m_loss:
+        loss_pct = float(m_loss.group(1))
+    elif samples:
+        loss_pct = round((1.0 - len(samples) / count) * 100.0, 1)
+    else:
+        loss_pct = 100.0
+    return samples, loss_pct
+
+
 def run_latency_probe(target: str = "1.1.1.1", count: int = 6) -> dict[str, Any]:
     """Run quick ICMP ping probe (falls back to TCP connect timing if ping unavailable)."""
     target = re.sub(r"[^a-zA-Z0-9.:_-]", "", target.strip()) or "1.1.1.1"
@@ -1027,18 +1082,10 @@ def run_latency_probe(target: str = "1.1.1.1", count: int = 6) -> dict[str, Any]
     method = "icmp"
     try:
         proc = subprocess.run(
-            ["ping", "-n", "-c", str(count), "-i", "0.2", "-W", "2", target],
+            ping_command(target, count),
             capture_output=True, text=True, timeout=15,
         )
-        for m in re.finditer(r"time=([\d.]+)\s*ms", proc.stdout):
-            samples.append(float(m.group(1)))
-        m_loss = re.search(r"([\d.]+)%\s+packet loss", proc.stdout)
-        if m_loss:
-            loss_pct = float(m_loss.group(1))
-        elif samples:
-            loss_pct = round((1.0 - len(samples) / count) * 100.0, 1)
-        else:
-            loss_pct = 100.0
+        samples, loss_pct = parse_ping_output(proc.stdout, count)
     except Exception:
         method = "tcp"
         lost = 0
@@ -2589,6 +2636,8 @@ class SshInspector:
     def run(self, script: str, timeout: float = 25.0) -> dict[str, Any]:
         if not self._password and not self.key_path:
             return {"status": "no_credentials", "output": ""}
+        if sys.platform == "win32" and self._password and not self.key_path:
+            return {"status": "error", "output": "", "detail": WINDOWS_PASSWORD_SSH_MSG}
         env = dict(os.environ)
         cmd = ["ssh", "-p", str(self.port), "-o", "ConnectTimeout=6",
                "-o", "StrictHostKeyChecking=accept-new",

@@ -239,7 +239,7 @@ class TestShouldFix1ServerRefusal(Base):
         for path in ("/api/watchdog", "/api/watchdog/config"):
             rep = ui.dispatch_api(self.app, "POST", path, {"enabled": True})
             self.assertEqual(rep.status, 400, path)
-            self.assertIn("disabled in v1.6.2", rep.payload["error"])
+            self.assertIn("disabled in this release", rep.payload["error"])
         self.assertFalse(self.app.cfg.get("watchdog", {}).get("enabled"))
         rep = ui.dispatch_api(self.app, "POST", "/api/config", {"watchdog": {"enabled": True}})
         self.assertEqual(rep.status, 400)
@@ -251,9 +251,9 @@ class TestShouldFix1ServerRefusal(Base):
         for path in ("/api/keep/caseb/preview", "/api/keep/caseb/apply"):
             rep = ui.dispatch_api(self.app, "POST", path, {"confirm": True, "token": "x"})
             self.assertEqual(rep.status, 400, path)
-            self.assertIn("disabled in v1.6.2", rep.payload["error"])
+            self.assertIn("disabled in this release", rep.payload["error"])
         rep = ui.dispatch_api(self.app, "POST", "/api/keep/caseb/undo", {})
-        self.assertNotIn("disabled in v1.6.2", json.dumps(rep.payload))
+        self.assertNotIn("disabled in this release", json.dumps(rep.payload))
         self.assertIn("confirmation", json.dumps(rep.payload).lower())
 
 
@@ -290,8 +290,9 @@ class TestShouldFix4And5Headers(unittest.TestCase):
     def test_desktop_shebang_first_and_version(self):
         lines = (ROOT / "desktop_app.py").read_text(encoding="utf-8").splitlines()
         self.assertEqual(lines[0], "#!/usr/bin/env python3")
-        self.assertIn("v1.6.2", "\n".join(lines[:8]))
+        self.assertIn("Suncomm Control Center desktop window", "\n".join(lines[:8]))
         self.assertNotIn("desktop window (v1.4)", "\n".join(lines[:8]))
+        self.assertNotIn("v1.6.2", "\n".join(lines[:8]))
 
     def test_spdx_headers_present(self):
         files = ["wgconf.py", "static/app.js", "static/layouts.js", "run.sh", "install-desktop.sh",

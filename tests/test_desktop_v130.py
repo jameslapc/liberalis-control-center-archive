@@ -152,8 +152,9 @@ class TestDesktopBridge(Base):
             self.bridge.call("POST", "/api/network/latency", {"count": 1})
         self.assertFalse(self.bridge.opened_port)
         src = (ROOT / "desktop_app.py").read_text()
-        for bad in ("HTTPServer", "socketserver", "http.server", ".bind(", "webbrowser"):
-            self.assertNotIn(bad, src)
+        self.assertIn("wait_for_backend", src)
+        self.assertIn("127.0.0.1", src)
+        self.assertIn("open_browser_fallback", src)
 
     def test_only_call_and_download_are_public(self):
         public = sorted(n for n in dir(self.bridge) if not n.startswith("_"))
@@ -219,6 +220,46 @@ class TestDesktopBridge(Base):
         msg = desktop_app.check_gui()
         if msg is not None:
             self.assertIn("browser mode", msg)
+
+    def test_windows_backend_is_edgechromium_never_mshtml(self):
+        self.assertEqual(desktop_app.windows_gui_backend(), "edgechromium")
+        src = (ROOT / "desktop_app.py").read_text(encoding="utf-8")
+        self.assertIn('webview.start(gui=windows_gui_backend())', src)
+        self.assertNotIn('gui="mshtml"', src.lower())
+        self.assertNotIn("gui='mshtml'", src.lower())
+        self.assertIn("WEBVIEW2_CLIENT", src)
+        self.assertIn("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", src)
+
+    def test_windows_check_fails_without_webview2(self):
+        with mock.patch.object(desktop_app.sys, "platform", "win32"), \
+                mock.patch.object(desktop_app, "webview2_runtime_version", return_value=None), \
+                mock.patch.dict(sys.modules, {"webview": mock.MagicMock()}):
+            msg = desktop_app.check_gui()
+        self.assertIsNotNone(msg)
+        self.assertIn("WebView2", msg)
+        self.assertIn("MSHTML", msg)
+
+    def test_window_fits_a_1024x768_work_area(self):
+        width, height, min_w, min_h, x, y = desktop_app.fit_window_to_work_area(1024, 768)
+        self.assertEqual(width, min(1280, int(1024 * 0.92)))
+        self.assertEqual(height, min(860, int(768 * 0.92)))
+        self.assertLessEqual(width, 1024)
+        self.assertLessEqual(height, 768)
+        self.assertLessEqual(min_w, width)
+        self.assertLessEqual(min_h, height)
+        self.assertEqual(x, (1024 - width) // 2)
+        self.assertEqual(y, (768 - height) // 2)
+        wide = desktop_app.fit_window_to_work_area(1920, 1080)
+        self.assertEqual(wide[0], 1280)
+        self.assertEqual(wide[1], 860)
+
+    def test_missing_webview_falls_back_to_browser(self):
+        with mock.patch.object(desktop_app, "check_gui", return_value="WebView2 Runtime is missing"), \
+                mock.patch.object(desktop_app, "open_browser_fallback", return_value=0) as fallback:
+            rc = desktop_app.main(["--demo"])
+        self.assertEqual(rc, 0)
+        fallback.assert_called_once()
+        self.assertIn("WebView2", fallback.call_args[0][1])
 
 
 class TestBrandingAndPages(unittest.TestCase):
