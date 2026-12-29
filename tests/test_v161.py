@@ -254,7 +254,7 @@ class TestHigh10And12SanitizerAndDesktopDownloads(BaseV161):
     def test_all_xiaowen_leak_rows_redacted(self):
         sample = (
             "Phone +15735551234 and (573) 555-9876; "
-            "IPv6 2607:fb90::1234 and fe80::1; "
+            "IPv6 2001:db8::1234 and fe80::1; "
             "MAC aa:bb:cc:dd:ee:ff; "
             "Cell ID changed 00B12C04 → 00A4F102; "
             "MagicDNS mybox.tail1234.ts.net; "
@@ -263,7 +263,7 @@ class TestHigh10And12SanitizerAndDesktopDownloads(BaseV161):
         )
         out = keepreach.redact_text(sample)
         for leak in (
-            "+15735551234", "555-9876", "2607:fb90::1234", "fe80::1",
+            "+15735551234", "555-9876", "2001:db8::1234", "fe80::1",
             "aa:bb:cc:dd:ee:ff", "00B12C04", "00A4F102",
             "mybox.tail1234.ts.net", "8612345678901234", "TopSecretValue99", "abc123xyz",
         ):
