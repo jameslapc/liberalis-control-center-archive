@@ -158,6 +158,20 @@ class BrowserSmoke(unittest.TestCase):
                 self.assertGreater(len(main_text.strip()), 20, f"{layout}/{view}: empty page")
         self.assertEqual(self.errors, [])
 
+    def test_color_picker_opens_in_every_layout(self):
+        self.page.goto(self.base + "/#overview")
+        self.page.wait_for_selector("#colorPickerBtn", timeout=10000)
+        for layout in LAYOUTS:
+            self.choose_layout(layout)
+            self.assertTrue(self.page.locator("#colorPickerBtn").first.is_visible(), layout)
+            self.page.click("#colorPickerBtn")
+            self.page.wait_for_selector("#colorPickerPanel", timeout=5000)
+            self.assertGreater(self.page.locator("#themeColorHex-accent").count(), 0, layout)
+            self.assertGreater(self.page.locator("#colorWheel").count(), 0, layout)
+            self.page.keyboard.press("Escape")
+            self.page.wait_for_selector("#colorPickerPanel", state="detached", timeout=5000)
+        self.assertEqual(self.errors, [])
+
     def goto_bands(self) -> None:
         self.page.goto(self.base + "/#bands")
         self.page.wait_for_selector("#btnSaveBands", timeout=10000)

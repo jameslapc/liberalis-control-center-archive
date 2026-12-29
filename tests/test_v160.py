@@ -47,8 +47,8 @@ class Base(unittest.TestCase):
 
 class TestVersionAndPassthroughTab(Base):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.3")
-        self.assertEqual(self.get("/api/status").payload["version"], "1.6.3")
+        self.assertEqual(ui.APP_VERSION, "1.6.4")
+        self.assertEqual(self.get("/api/status").payload["version"], "1.6.4")
 
     def test_unified_passthrough_tab_replaces_keep_nav(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -296,7 +296,8 @@ class TestEditionHygiene(unittest.TestCase):
             self.assertIsNone(pat.search(p.read_text(encoding="utf-8", errors="ignore")), str(p.relative_to(ROOT)))
 
     def test_no_external_cdn(self):
-        for name in ("index.html", "style.css", "layouts.css", "tokens.css", "app.js", "layouts.js"):
+        for name in ("index.html", "style.css", "layouts.css", "tokens.css", "theme-colors.css",
+                     "app.js", "layouts.js", "theme-colors.js"):
             txt = (STATIC / name).read_text(encoding="utf-8").replace("http://www.w3.org/2000/svg", "")
             self.assertNotIn("https://cdn", txt)
             self.assertNotRegex(txt, r'(src|href)="https?://')

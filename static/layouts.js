@@ -71,6 +71,7 @@
     currentTheme = normTheme(name);
     root.setAttribute("data-ui-theme", currentTheme);
     markThemeControls();
+    if (window.SCC_COLORS && window.SCC_COLORS.refresh) window.SCC_COLORS.refresh();
   }
   async function chooseTheme(name) {
     if (!validTheme(name)) return;
@@ -105,6 +106,7 @@
     current = norm(name);
     root.setAttribute("data-layout", current);
     markControls();
+    if (window.SCC_COLORS && window.SCC_COLORS.refresh) window.SCC_COLORS.refresh();
     if (opts.rerender && ui()) ui().navigate(ui().state.view);
   }
 

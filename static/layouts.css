@@ -46,7 +46,7 @@
    ===================================================================== */
 html[data-layout="merlin"] { --radius: 5px; --radius-ctl: 4px; }
 html[data-layout="merlin"] .app { grid-template-columns: 222px 1fr; }
-html[data-layout="merlin"] .sidebar { background: #0e0e10; padding: 12px 0 12px; gap: 10px; }
+html[data-layout="merlin"] .sidebar { background: color-mix(in srgb, var(--bg) 70%, #000); padding: 12px 0 12px; gap: 10px; }
 html[data-layout="merlin"] .brand { padding: 2px 14px 10px; border-bottom: 1px solid var(--border); }
 html[data-layout="merlin"] .brand-logo { width: 32px; height: 32px; border-radius: 5px; }
 html[data-layout="merlin"] .nav { gap: 0; padding-top: 4px; }
@@ -54,10 +54,10 @@ html[data-layout="merlin"] .nav::before {
   content: "ROUTER MENU"; font-size: 10px; letter-spacing: 0.16em; color: var(--faint); font-weight: 700; padding: 6px 16px 6px;
 }
 html[data-layout="merlin"] .nav a { border-radius: 0; padding: 8px 14px 8px 16px; border-left: 3px solid transparent; font-size: 13.5px; }
-html[data-layout="merlin"] .nav a.active { background: #1a1a1d; box-shadow: none; border-left-color: var(--accent); color: #fff; }
+html[data-layout="merlin"] .nav a.active { background: var(--elev); box-shadow: none; border-left-color: var(--accent); color: var(--text); }
 html[data-layout="merlin"] .nav a kbd { border-radius: 3px; }
 html[data-layout="merlin"] .sidebar-foot { margin: 0 14px; }
-html[data-layout="merlin"] .topbar { min-height: 46px; height: auto; background: #101012; flex-wrap: wrap; }
+html[data-layout="merlin"] .topbar { min-height: 46px; height: auto; background: color-mix(in srgb, var(--bg) 78%, #000); flex-wrap: wrap; }
 html[data-layout="merlin"] .topbar h1 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; }
 html[data-layout="merlin"] .card, html[data-layout="merlin"] .stat-tile, html[data-layout="merlin"] .verdict { border-radius: 5px; }
 html[data-layout="merlin"] .card { padding: 12px 14px; gap: 9px; }
@@ -100,7 +100,7 @@ table.ml-kv tr:last-child th, table.ml-kv tr:last-child td { border-bottom: 0; }
    ===================================================================== */
 html[data-layout="glinet"] { --radius: 16px; --radius-ctl: 10px; }
 html[data-layout="glinet"] .app { grid-template-columns: 236px 1fr; }
-html[data-layout="glinet"] .sidebar { background: #121214; padding: 22px 14px; gap: 22px; }
+html[data-layout="glinet"] .sidebar { background: color-mix(in srgb, var(--bg) 88%, #000); padding: 22px 14px; gap: 22px; }
 html[data-layout="glinet"] .nav { gap: 6px; }
 html[data-layout="glinet"] .nav a { border-radius: 12px; padding: 7px 10px; gap: 12px; }
 html[data-layout="glinet"] .nav a svg { width: 32px; height: 32px; padding: 7px; border-radius: 10px; background: var(--elev); box-sizing: border-box; }
@@ -180,7 +180,7 @@ html[data-layout="glinet"] #content.has-lay > .lay-glinet { order: 2; }
 html[data-layout="noc"] .app { grid-template-columns: 1fr; align-content: start; }
 html[data-layout="noc"] .sidebar {
   position: sticky; top: 0; z-index: 30; height: auto; flex-direction: row; align-items: center; gap: 14px;
-  padding: 6px 14px; border-right: 0; border-bottom: 1px solid var(--border); background: #0f0f11;
+  padding: 6px 14px; border-right: 0; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 75%, #000);
 }
 html[data-layout="noc"] .brand { padding: 0; gap: 8px; }
 html[data-layout="noc"] .brand-logo { width: 28px; height: 28px; border-radius: 6px; }
@@ -211,7 +211,7 @@ html[data-layout="noc"] .page-foot { padding: 0 14px 12px; }
 .noc-actions-r { margin-left: auto; font-size: 11.5px; color: var(--muted); }
 .noc-act svg { width: 14px; height: 14px; }
 .noc-metrics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
-.noc-metric { background: #101013; border: 1px solid var(--border); border-top: 2px solid var(--accent); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+.noc-metric { background: var(--surface); border: 1px solid var(--border); border-top: 2px solid var(--accent); border-radius: 6px; padding: 8px 10px; min-width: 0; }
 .noc-k { font-size: 10.5px; letter-spacing: 0.12em; color: var(--muted); font-weight: 700; }
 .noc-v { font-size: 26px; font-weight: 750; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .noc-v small { font-size: 12px; color: var(--muted); font-weight: 600; }
@@ -337,20 +337,20 @@ html[data-ui-theme="light"] .lo-merlin i:nth-child(2),
 html[data-ui-theme="light"] .lo-glinet i:first-child,
 html[data-ui-theme="light"] .lo-noc i:first-child { background: #cbd5e1; }
 
-html[data-ui-theme="light"][data-layout="merlin"] .sidebar { background: #eef2f7; }
-html[data-ui-theme="light"][data-layout="merlin"] .nav a.active { background: #ffffff; color: var(--accent-strong); }
-html[data-ui-theme="light"][data-layout="merlin"] .topbar { background: #f8fafc; }
+html[data-ui-theme="light"][data-layout="merlin"] .sidebar { background: var(--elev); }
+html[data-ui-theme="light"][data-layout="merlin"] .nav a.active { background: var(--surface); color: var(--accent-strong); }
+html[data-ui-theme="light"][data-layout="merlin"] .topbar { background: var(--surface); }
 html[data-ui-theme="light"] .ml-strip { background: #eef2f7; border-bottom-color: var(--border-strong); }
 html[data-ui-theme="light"] .ml-head { background: #f1f5f9; border-bottom-color: var(--border); color: var(--text); }
 html[data-ui-theme="light"] table.ml-kv th,
 html[data-ui-theme="light"] table.ml-kv td { border-bottom-color: var(--border); }
 
-html[data-ui-theme="light"][data-layout="glinet"] .sidebar { background: #ffffff; }
+html[data-ui-theme="light"][data-layout="glinet"] .sidebar { background: var(--surface); }
 html[data-ui-theme="light"] .gl-link { background: #d5dce6; }
 html[data-ui-theme="light"] .gl-ring { background: conic-gradient(var(--c) calc(var(--p) * 1%), #dde3ec 0); }
 
-html[data-ui-theme="light"][data-layout="noc"] .sidebar { background: #ffffff; border-bottom-color: var(--border); }
-html[data-ui-theme="light"] .noc-metric { background: #ffffff; border-color: var(--border-strong); }
+html[data-ui-theme="light"][data-layout="noc"] .sidebar { background: var(--surface); border-bottom-color: var(--border); }
+html[data-ui-theme="light"] .noc-metric { background: var(--surface); border-color: var(--border-strong); }
 html[data-ui-theme="light"] .noc-ant i { background: #dde3ec; }
 
 @media (max-width: 960px) {

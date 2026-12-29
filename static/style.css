@@ -17,7 +17,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 .app { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
 .sidebar {
-  background: #111113;
+  background: color-mix(in srgb, var(--bg) 82%, #000);
   border-right: 1px solid var(--border);
   display: flex; flex-direction: column; padding: 18px 14px; gap: 18px;
   position: sticky; top: 0; height: 100vh;
@@ -52,7 +52,7 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 
 .main { display: flex; flex-direction: column; min-width: 0; }
 .topbar {
-  min-height: 58px; height: auto; border-bottom: 1px solid var(--border); background: rgba(21,21,21,0.92);
+  min-height: 58px; height: auto; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--bg) 92%, transparent);
   backdrop-filter: blur(8px); position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; justify-content: space-between; padding: 8px 24px; gap: 12px;
   flex-wrap: wrap; row-gap: 8px;
@@ -252,8 +252,8 @@ img.brand-logo { display: block; }
 .theme-toggle { gap: 5px; padding: 6px 10px; font-size: 12.5px; }
 .theme-toggle svg { width: 15px; height: 15px; }
 
-html[data-ui-theme="light"] .sidebar { background: #ffffff; border-right-color: var(--border); }
-html[data-ui-theme="light"] .topbar { background: rgba(255, 255, 255, 0.94); border-bottom-color: var(--border); }
+html[data-ui-theme="light"] .sidebar { background: var(--surface); border-right-color: var(--border); }
+html[data-ui-theme="light"] .topbar { background: color-mix(in srgb, var(--surface) 94%, transparent); border-bottom-color: var(--border); }
 html[data-ui-theme="light"] th { background: #f1f5f9; color: #374151; border-bottom-color: var(--border-strong); }
 html[data-ui-theme="light"] tr:hover td { background: rgba(17, 24, 39, 0.03); }
 html[data-ui-theme="light"] .bar-track { background: #dde3ec; }

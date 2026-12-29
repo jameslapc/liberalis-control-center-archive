@@ -295,7 +295,7 @@ class TestShouldFix4And5Headers(unittest.TestCase):
         self.assertNotIn("v1.6.2", "\n".join(lines[:8]))
 
     def test_spdx_headers_present(self):
-        files = ["wgconf.py", "static/app.js", "static/layouts.js", "run.sh", "install-desktop.sh",
+        files = ["wgconf.py", "static/app.js", "static/layouts.js", "static/theme-colors.js", "run.sh", "install-desktop.sh",
                  "uninstall-desktop.sh", "SuncommControlCenter", "desktop_app.py", "suncomm_ui.py",
                  "keepreach.py", "v15_features.py", "tailscale_manager.py"]
         for rel in files:
@@ -326,7 +326,7 @@ class TestShouldFix6And7Tailscale(unittest.TestCase):
 
 class TestReadmeAndVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.3")
+        self.assertEqual(ui.APP_VERSION, "1.6.4")
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")

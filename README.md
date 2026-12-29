@@ -31,6 +31,8 @@ Five layouts are available: Classic, Merlin, GL.iNet and Signal Wall arrived in 
 
 The layout changes right away, without a reload. It is saved in this browser and in the app settings (`ui_layout` in `~/.config/suncomm-ui/config.json`).
 
+If you do not like a layout’s colors, use the **Colors** button next to the Light/Dark switch, or **Change colors** on the Connection page. Each layout keeps its own colors for Dark and Light. You can type a hex value (`#RGB` or `#RRGGBB`) or use the color wheel. **Reset this theme** restores the current layout and mode; **Reset all** restores every layout.
+
 ## Supported hardware
 
 Tested on one Suncomm O8 Ultra with a Quectel RM551E-GL on T-Mobile; other models may not work.
@@ -224,6 +226,10 @@ This is an independent project. It is not affiliated with or endorsed by Suncomm
 - **Sanitizer:** spaced international phone numbers (for example +44 20 7946 0958) and dashed MAC addresses (for example aa-bb-cc-dd-ee-ff) are now redacted.
 - **Tailscale:** advertised subnets are limited to RFC1918 private ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16); Tailscale's own 100.64.0.0/10 range is rejected. The temporary auth-key file is also removed if the session is hung up or interrupted.
 - **License headers:** SPDX and copyright lines added to the remaining source files and the generated Merlin script; the #! line stays first in every executable script.
+
+## New in v1.6.4
+
+- **Theme colors:** each layout (Classic, Merlin, GL.iNet, Signal Wall, LuCI) can use custom accent, background, card, text, good, warning, and problem colors, separately for Dark and Light. Type a hex color or use the color wheel. Saved in `~/.config/suncomm-ui/config.json`.
 
 ## New in v1.6.3
 
