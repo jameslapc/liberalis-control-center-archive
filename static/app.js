@@ -1554,7 +1554,7 @@
       '</div>' +
       simTipHtml(sim) +
       '<div class="grid grid-2">' +
-      '<div class="card"><div class="card-head"><div><div class="card-title"><svg><use href="#i-aim"/></svg>Check my router (read-only)</div><div class="card-sub">Reads lte.get_ipmode, checks whether ' + esc(s.mgmt_ip) + ' answers and, if SSH login works, reads the board, OS release, network/firewall/DHCP config and addresses. Nothing is changed. Passwords, keys, IMEI, ICCID, MACs and public IPs are removed from the report.</div></div>' +
+      '<div class="card"><div class="card-head"><div><div class="card-title"><svg><use href="#i-aim"/></svg>Check my router (read-only)</div><div class="card-sub">Reads lte.get_ipmode, checks whether ' + esc(s.mgmt_ip) + ' answers and, in demo mode, reads the example board, OS release, network/firewall/DHCP config and addresses. Live mode uses the web API only. Nothing is changed. Passwords, keys, IMEI, ICCID, MACs and public IPs are removed from the report.</div></div>' +
         '<div class="row"><button class="btn primary" id="keepProbe">Check my router</button><a class="btn" id="keepReportDl" href="#" download>Download report</a></div></div>' +
         '<div id="keepProbeOut">' + (probe ? renderProbeHtml(probe) : '<div class="muted small">No check run yet.</div>') + '</div>' +
       '</div>' +
