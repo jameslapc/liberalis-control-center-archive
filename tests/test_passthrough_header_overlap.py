@@ -9,19 +9,26 @@ failure, not a skip.
 from __future__ import annotations
 
 import json
-import os
 import socket
-import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import suncomm_ui as ui  # noqa: E402
+
+try:
+    from playwright import sync_api
+except Exception as exc:  # pragma: no cover - import path depends on the environment
+    raise RuntimeError("Playwright is required for the overlap browser test: " + str(exc)) from exc
+
 LAYOUTS = ["classic", "merlin", "glinet", "noc", "luci"]
 WIDTHS = [800, 1024]
 
@@ -94,11 +101,15 @@ class PassthroughHeaderOverlap(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.home = tempfile.mkdtemp(prefix="scc-overlap-home-")
         cls.port = free_port()
-        env = dict(os.environ, HOME=cls.home, XDG_CONFIG_HOME=str(Path(cls.home) / ".config"))
-        cls.proc = subprocess.Popen(
-            [sys.executable, str(ROOT / "suncomm_ui.py"), "--demo", "--port", str(cls.port)],
-            cwd=str(ROOT), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-        )
+        # Serve in-process. macOS CI child processes have failed to bind the demo port.
+        cls._saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
+        ui.CONFIG_DIR = Path(cls.home) / ".config" / "suncomm-ui"
+        ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
+        ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-previous.json"
+        cls.app = ui.SuncommApp(force_demo=True)
+        cls.server = ui.ThreadingHTTPServer(("127.0.0.1", cls.port), ui.make_handler(cls.app))
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
         cls.base = f"http://127.0.0.1:{cls.port}"
         deadline = time.time() + 20
         while time.time() < deadline:
@@ -107,16 +118,19 @@ class PassthroughHeaderOverlap(unittest.TestCase):
                     cls.status = json.loads(r.read())
                     break
             except Exception:
-                if cls.proc.poll() is not None:
-                    raise RuntimeError("demo server exited: " + (cls.proc.stdout.read() if cls.proc.stdout else ""))
                 time.sleep(0.2)
         else:
             raise RuntimeError("demo server did not start")
-        cls.pw = sync_playwright().start()
+        cls.pw = sync_api.sync_playwright().start()
         try:
             cls.browser = cls.pw.chromium.launch(headless=True)
-        except Exception:
-            cls.browser = cls.pw.chromium.launch(headless=True, channel="chrome")
+        except Exception as first:
+            try:
+                cls.browser = cls.pw.chromium.launch(headless=True, channel="chrome")
+            except Exception as second:
+                raise RuntimeError(
+                    "Playwright Chromium cannot run: " + str(first) + " / " + str(second)
+                ) from second
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -124,11 +138,10 @@ class PassthroughHeaderOverlap(unittest.TestCase):
             cls.browser.close()
         finally:
             cls.pw.stop()
-            cls.proc.terminate()
-            try:
-                cls.proc.wait(timeout=5)
-            except Exception:
-                cls.proc.kill()
+            cls.server.shutdown()
+            cls.server.server_close()
+            for name, value in cls._saved.items():
+                setattr(ui, name, value)
 
     def _open(self, width: int, layout: str):
         ctx = self.browser.new_context(viewport={"width": width, "height": 768})
