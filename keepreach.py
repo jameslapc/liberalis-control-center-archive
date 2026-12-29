@@ -148,7 +148,7 @@ _CELL_ID_ARROW_RE = re.compile(r"(\bcell(?:\s+id)?\s+(?:changed\s+)?)([0-9A-Fa-f
 
 
 def redact_text(text: Any, extra_secrets: list[str] | None = None) -> str:
-    """Unified sanitizer: redacts passwords/keys, Tailscale keys/IPs/MagicDNS,
+    """Unified sanitizer: redacts passwords/keys, auth keys, CGNAT addresses,
     IMEI/IMEISV, ICCID, phone numbers, MAC addresses, Cell IDs, and public IPv4/IPv6."""
     s = "" if text is None else str(text)
     s = _TSKEY_RE.sub("[REDACTED-TAILSCALE-KEY]", s)

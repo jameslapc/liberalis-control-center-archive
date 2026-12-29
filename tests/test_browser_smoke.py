@@ -36,7 +36,7 @@ except Exception as exc:  # pragma: no cover - import path depends on the enviro
         ) from exc
     sync_api = pytest.importorskip("playwright.sync_api")
 
-VIEWS = ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "tailscale", "console", "connection"]
+VIEWS = ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "console", "connection"]
 LAYOUTS = ["classic", "merlin", "glinet", "noc", "luci"]
 
 

@@ -23,7 +23,6 @@ if str(ROOT) not in sys.path:
 import desktop_app
 import keepreach
 import suncomm_ui as ui
-import tailscale_manager as tm
 import v15_features as v15
 
 
@@ -346,36 +345,6 @@ class TestBlocker5SurgicalUndo(BaseV161):
 
 
 class TestHigh15And17AndWatchdogAndBundle(BaseV161):
-    def test_tailscale_subnet_tun_ram_and_trap(self):
-        # Reject 0.0.0.0/0 and public CIDRs
-        for bad in ("0.0.0.0/0", "8.8.8.0/24", "1.1.1.0/24"):
-            with self.assertRaises(ValueError):
-                tm.validate_subnet(bad)
-        # Allow private RFC1918 and RFC6598
-        self.assertEqual(tm.validate_subnet("192.168.88.0/24"), "192.168.88.0/24")
-        self.assertEqual(tm.validate_subnet("10.0.0.0/24"), "10.0.0.0/24")
-        with self.assertRaises(ValueError):  # v1.6.2: 100.64.0.0/10 is Tailscale's own range
-            tm.validate_subnet("100.64.1.0/24")
-
-        # PROBE_SCRIPT checks /dev/net/tun, /tmp, and does not rely on nslookup
-        self.assertIn("/dev/net/tun", tm.PROBE_SCRIPT)
-        self.assertIn("df -k /tmp", tm.PROBE_SCRIPT)
-        self.assertNotIn("nslookup", tm.PROBE_SCRIPT)
-
-        # Missing TUN or low /tmp RAM blocks install
-        ui.dispatch_api(self.app, "POST", "/api/tailscale/demo-setup", {"tun_ok": False})
-        pre = ui.dispatch_api(self.app, "GET", "/api/tailscale/preflight").payload
-        self.assertFalse(pre["install_allowed"])
-        ui.dispatch_api(self.app, "POST", "/api/tailscale/demo-setup", {"tun_ok": True, "tmp_free_mb": 16})
-        pre2 = ui.dispatch_api(self.app, "GET", "/api/tailscale/preflight").payload
-        self.assertFalse(pre2["install_allowed"])
-
-        # Auth-key join script has trap cleanup
-        ui.dispatch_api(self.app, "POST", "/api/tailscale/demo-setup", {"tmp_free_mb": 128, "installed": True})
-        ui.dispatch_api(self.app, "POST", "/api/tailscale/up", {"method": "auth_key", "auth_key": "tskey-auth-k1234567890-abcdef"})
-        cmds = "\n".join(self.app.tailscale.demo.commands)
-        self.assertIn("trap 'rm -f /tmp/suncomm-ts-authkey' EXIT", cmds)
-
     def test_watchdog_failed_reset_counted_and_persisted(self):
         st_path = self.tmp / "wd_state.json"
         ctl = v15.WatchdogController(state_path=st_path)

@@ -336,25 +336,12 @@ html[data-ui-theme="light"] .stat-tile { background: var(--surface); }
   .theme-toggle span { display: none; }
 }
 
-/* === v1.6: Passthrough reachability snippets + Tailscale === */
+/* === v1.6: Passthrough reachability snippets === */
 .reach-head { border-left: 3px solid var(--accent); }
 .snippet-card .card-title { text-transform: none; letter-spacing: 0; font-size: 14px; }
 .snippet-card .code-block { max-height: 260px; white-space: pre; }
 .snippet-card .btn svg { width: 14px; height: 14px; }
-.ts-checks { display: flex; flex-direction: column; gap: 8px; }
-.ts-check { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--elev); }
-.ts-check-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 2px; }
-.ts-banner { border-color: rgba(245,158,11,0.55); background: var(--warn-soft); }
-.ts-banner strong { color: var(--warn); }
-.ts-methods { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
-.ts-method, .ts-opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
-.ts-method input, .ts-opt input { margin-top: 4px; accent-color: var(--accent); }
-.ts-url { word-break: break-all; background: var(--elev); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
-.ts-login .btn svg { width: 14px; height: 14px; }
-#tsStatusCard .kv { grid-template-columns: 130px 1fr; }
-#tsKeyField { margin-bottom: 10px; }
 @media (max-width: 520px) {
-  #tsStatusCard .kv { grid-template-columns: 1fr; }
   .snippet-card .code-block { font-size: 11px; }
 }
 [hidden] { display: none !important; }

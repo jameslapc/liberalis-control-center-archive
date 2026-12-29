@@ -287,8 +287,8 @@ class TestBrandingAndPages(unittest.TestCase):
         html = (STATIC / "index.html").read_text()
         nav = html.split('<nav class="nav" id="nav">', 1)[1].split("</nav>", 1)[0]
         keys = re.findall(r'data-view="(\w+)".*?<kbd>(\d)</kbd>', nav)
-        self.assertEqual([k for _, k in keys], [str(i) for i in range(1, 10)] + ["0"])
-        self.assertEqual([v for v, _ in keys], ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "tailscale", "console", "connection"])
+        self.assertEqual([k for _, k in keys], [str(i) for i in range(1, 9)] + ["0"])
+        self.assertEqual([v for v, _ in keys], ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "console", "connection"])
         js = (STATIC / "app.js").read_text()
         self.assertIn('$$("#nav a").map(a => a.dataset.view)', js)
 
@@ -310,7 +310,7 @@ class TestBrandingAndPages(unittest.TestCase):
         self.assertTrue((HERE / "fixtures" / "keep-suncomm-reachable.sh").is_file())
 
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.0")
+        self.assertEqual(ui.APP_VERSION, "1.7.1")
 
 
 if __name__ == "__main__":

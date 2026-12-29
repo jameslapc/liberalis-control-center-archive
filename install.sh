@@ -356,7 +356,7 @@ copy_source_files() {
   local name
   for name in \
     suncomm_ui.py desktop_app.py keepreach.py v15_features.py \
-    tailscale_manager.py wgconf.py branding.json requirements-desktop.txt \
+    wgconf.py branding.json requirements-desktop.txt \
     run.sh SuncommControlCenter LICENSE README.md README.txt uninstall.sh install.sh \
     THIRD_PARTY_NOTICES.txt OFL.txt
   do

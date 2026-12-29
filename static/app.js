@@ -15,7 +15,6 @@
     devices: "Connected Devices",
     vpn: "VPN (WireGuard)",
     passthrough: "Passthrough & Keep Suncomm Reachable",
-    tailscale: "Tailscale Remote Access",
   };
 
   const state = {
@@ -1086,7 +1085,7 @@
                   '<button type="button" data-dtab="json" class="' + (state.diagTab === "json" ? "active" : "") + '">Sanitized JSON</button>' +
                 '</div>' +
               '</div>' +
-              '<div class="diag-redacted-strip" id="diagRedactedStrip">Auto-Redacted: ' + esc(((diag && diag.redacted_fields) || ["IMEI / IMEISV", "ICCID", "IMSI", "Cell IDs", "MAC Addresses", "Phone / MSISDN", "Public IPv4 & IPv6", "Passwords & Keys", "Tailscale Keys/IPs/MagicDNS"]).join(" · ")) + '</div>' +
+              '<div class="diag-redacted-strip" id="diagRedactedStrip">Auto-Redacted: ' + esc(((diag && diag.redacted_fields) || ["IMEI / IMEISV", "ICCID", "IMSI", "Cell IDs", "MAC Addresses", "Phone / MSISDN", "Public IPv4 & IPv6", "Passwords & Keys"]).join(" · ")) + '</div>' +
               '<pre class="diag-preview" id="diagPreview">' + esc(diagPreviewText) + '</pre>' +
               '<div class="small muted">Check the preview before you post it.</div>' +
               '<div class="row" style="margin-top:10px">' +
@@ -1278,9 +1277,6 @@
         if (passEl.value) body.password = passEl.value;
         await api("/api/config", { method: "POST", body: JSON.stringify(body) });
         await refreshStatus();
-        // The Suncomm address may have changed: Passthrough snippets and the Tailscale
-        // default subnet follow it (unless the Tailscale subnet was edited by hand).
-        if (!tsUi.subnetEdited) tsUi.subnet = deriveSuncommAddrs(configuredSuncommHost()).subnet;
         toast("Connection settings saved (0600).", "ok");
         if (stillOnView("connection", main)) renderConnection();
       } catch (e) { toast(e.message, "bad"); }
@@ -1897,11 +1893,6 @@
         else if (k.passthrough_on === true) putVerdict(view, verdictHtml("ok", "Passthrough is on", "On this router, the Suncomm stayed reachable at its own address while passthrough was on."));
         else if (k.passthrough_on === false) putVerdict(view, verdictHtml("info", "Passthrough is off", "Before turning it on, the app locks the SIM slot and saves the old settings. You confirm every change first."));
         else putVerdict(view, verdictHtml("info", "Could not tell if passthrough is on", "Use Check my router below for more details."));
-      } else if (view === "tailscale") {
-        const t = await api("/api/tailscale/status");
-        if (t.logged_in) putVerdict(view, verdictHtml("ok", "Tailscale is connected", "This router is on your tailnet" + (t.tailscale_ip ? " as " + t.tailscale_ip : "") + "."));
-        else if (!t.preflight || !t.preflight.install_allowed) putVerdict(view, verdictHtml("warn", "Tailscale is not ready to install", "One or more preflight safety checks did not pass. See the checks below."));
-        else putVerdict(view, verdictHtml("info", "Tailscale is not connected", "Install Tailscale, then join your tailnet with the login URL or an auth key. The safety checks run first."));
       } else if (view === "console") {
         putVerdict(view, verdictHtml("info", "Advanced tools", "AT commands talk straight to the modem. Read-only commands are safe. Only send a command that changes settings if you know what it does."));
       } else if (view === "connection") {
@@ -1912,191 +1903,8 @@
     } catch (e) { /* the page itself already shows any error */ }
   }
 
-  // ---- v1.6: Tailscale ----
-  const tsUi = { method: "login_url", advertise: false, subnet: "", subnetEdited: false, acceptDns: false, acceptRoutes: false, boot: null, output: "" };
-  function tsDefaultSubnet(st) {
-    if (st && st.default_subnet) return st.default_subnet;
-    if (st && st.preflight && st.preflight.default_subnet) return st.preflight.default_subnet;
-    return deriveSuncommAddrs(configuredSuncommHost()).subnet;
-  }
-
-  function tsBadge(state) {
-    if (state === "pass") return '<span class="badge ok">PASS</span>';
-    if (state === "block") return '<span class="badge bad">BLOCKED</span>';
-    return '<span class="badge warn">UNKNOWN</span>';
-  }
-
-  function tsBannerHtml(pre) {
-    if (!pre || !pre.passthrough_banner) return "";
-    return '<div class="callout ts-banner" id="tsPassthroughBanner" role="note"><strong>IP Passthrough is ON</strong><div class="small">' + esc(pre.passthrough_banner_text) + '</div></div>';
-  }
-
-  async function renderTailscale() {
-    const box = $("#content");
-    box.innerHTML = '<div class="muted">Loading…</div>';
-    let st;
-    try { st = await api("/api/tailscale/status"); } catch (e) { box.innerHTML = '<div class="callout">' + esc(e.message) + '</div>'; return; }
-    if (state.view !== "tailscale") return;
-    const pre = st.preflight || {};
-    const demo = st.mode === "demo";
-    if (tsUi.boot === null) tsUi.boot = !!st.start_on_boot;
-    const tsSubnetDefault = tsDefaultSubnet(st);
-    if (!tsUi.subnetEdited || !tsUi.subnet) tsUi.subnet = tsSubnetDefault;
-    const yn = (v, yes, no) => v ? '<span class="badge ok">' + yes + '</span>' : '<span class="badge">' + no + '</span>';
-    const checks = (pre.checks || []).map(c =>
-      '<div class="ts-check" data-check="' + esc(c.id) + '"><div class="ts-check-head"><strong>' + esc(c.label) + '</strong>' + tsBadge(c.state) + '</div><div class="small muted">' + esc(c.detail) + '</div></div>').join('');
-    const loginBox = st.login_url && !st.logged_in ?
-      '<div class="callout ts-login" id="tsLoginBox"><strong>Approve this router in your tailnet</strong>' +
-      '<div class="row" style="margin-top:6px"><code class="mono ts-url" id="tsLoginUrl">' + esc(st.login_url) + '</code>' +
-      '<button class="btn sm" id="tsCopyUrl" type="button"><svg><use href="#i-copy"/></svg>Copy</button>' +
-      '<a class="btn sm primary" id="tsOpenUrl" target="_blank" rel="noopener noreferrer" href="' + esc(st.login_url) + '">Open</a>' +
-      (demo ? '<button class="btn sm" id="tsDemoApprove" type="button">Simulate approval (demo)</button>' : '') +
-      '</div></div>' : '';
-    box.innerHTML =
-      '<div class="section-gap ts-page">' +
-      (demo ? '<div class="row"><span class="badge warn">Example data (demo mode)</span>' +
-        '<label class="small muted">Demo flash free <select id="tsDemoFlash"><option value="86">86 MB</option><option value="30">30 MB</option><option value="18">18 MB (too small)</option></select></label>' +
-        '<label class="small muted">Demo arch <select id="tsDemoArch"><option value="aarch64">aarch64</option><option value="armv7l">armv7l</option><option value="x86_64">x86_64</option><option value="mips">mips (unknown)</option></select></label>' +
-        '<label class="small muted">Demo passthrough <select id="tsDemoPt"><option value="case_a">ON</option><option value="cant_tell">OFF</option></select></label>' +
-        '<button class="btn sm" id="tsDemoReset" type="button">Reset demo</button></div>' : '') +
-      tsBannerHtml(pre) +
-      (st.ssh_ok ? '' : '<div class="callout" role="alert"><span class="badge bad">Web API</span> ' + esc(st.ssh_detail || 'Live Tailscale management is not available through the web API.') + '</div>') +
-      '<div class="grid grid-2">' +
-        '<div class="card" id="tsPreflightCard"><div class="card-head"><div class="card-title"><svg><use href="#i-shield"/></svg>Preflight Safety Checks</div>' +
-          (pre.install_allowed ? '<span class="badge ok">READY</span>' : '<span class="badge bad">INSTALL BLOCKED</span>') + '</div>' +
-          '<p class="small muted">These checks always run before Tailscale is installed or the router joins a tailnet.</p>' +
-          '<div class="ts-checks">' + checks + '</div>' +
-          '<div class="row" style="margin-top:10px"><button class="btn" id="tsPreflightRun" type="button">Run checks again</button></div>' +
-        '</div>' +
-        '<div class="card" id="tsStatusCard"><div class="card-head"><div class="card-title"><svg><use href="#i-tailscale"/></svg>Tailscale Status</div>' +
-          (st.logged_in ? '<span class="badge ok">CONNECTED</span>' : st.installed ? '<span class="badge warn">' + esc(String(st.backend_state || '').toUpperCase()) + '</span>' : '<span class="badge">NOT INSTALLED</span>') + '</div>' +
-          '<div class="kv"><span>Installed</span><span>' + yn(st.installed, 'Yes' + (st.version ? ' · ' + esc(st.version) : ''), 'No') + '</span></div>' +
-          '<div class="kv"><span>Service running</span><span>' + yn(st.service_running, 'Running', 'Stopped') + '</span></div>' +
-          '<div class="kv"><span>Logged in</span><span>' + yn(st.logged_in, 'Yes', 'No') + '</span></div>' +
-          '<div class="kv"><span>Backend state</span><span class="mono">' + esc(st.backend_state || '—') + '</span></div>' +
-          '<div class="kv"><span>Tailscale IP</span><span class="mono">' + (st.tailscale_ip ? esc(st.tailscale_ip) : '<span class="muted">—</span>') + '</span></div>' +
-          '<div class="kv"><span>MagicDNS name</span><span class="mono">' + (st.magicdns ? esc(st.magicdns) : '<span class="muted">—</span>') + '</span></div>' +
-          '<div class="kv"><span>Subnet routes</span><span class="mono">' + ((st.subnet_routes || []).length ? esc(st.subnet_routes.join(', ')) : '<span class="muted">None</span>') + '</span></div>' +
-          '<div class="kv"><span>Start on boot</span><span>' + yn(st.start_on_boot, 'Enabled', 'Disabled') + '</span></div>' +
-          '<div class="row" style="margin-top:10px">' +
-            '<button class="btn primary" id="tsInstall" type="button"' + (pre.install_allowed ? '' : ' disabled') + '>' + (st.installed ? 'Update Tailscale' : 'Install Tailscale') + '</button>' +
-            '<button class="btn" id="tsDryRun" type="button">Dry run</button>' +
-            '<button class="btn" id="tsRefresh" type="button">Refresh</button>' +
-          '</div>' +
-          (pre.install_allowed ? '' : '<p class="small muted">Install is disabled until every preflight check passes.</p>') +
-          '<div id="tsInstallOut">' + (tsUi.output ? '<pre class="code-block">' + esc(tsUi.output) + '</pre>' : '') + '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="grid grid-2">' +
-        '<div class="card" id="tsJoinCard"><div class="card-head"><div class="card-title"><svg><use href="#i-link"/></svg>Join Tailnet</div></div>' +
-          '<div class="ts-methods" role="radiogroup" aria-label="Join method">' +
-            '<label class="ts-method"><input type="radio" name="tsMethod" value="login_url"' + (tsUi.method === 'login_url' ? ' checked' : '') + '> <span><strong>Interactive login URL</strong> <span class="badge accent">Recommended</span><br><span class="small muted">Runs <span class="mono">tailscale up</span> and shows a login link to approve in your browser.</span></span></label>' +
-            '<label class="ts-method"><input type="radio" name="tsMethod" value="auth_key"' + (tsUi.method === 'auth_key' ? ' checked' : '') + '> <span><strong>Auth key</strong><br><span class="small muted">Optional. Used once, never saved, never logged.</span></span></label>' +
-          '</div>' +
-          '<label class="field" id="tsKeyField"' + (tsUi.method === 'auth_key' ? '' : ' hidden') + '>Auth key<input type="password" id="tsAuthKey" autocomplete="off" spellcheck="false" placeholder="tskey-auth-…"></label>' +
-          '<div class="row"><button class="btn primary" id="tsJoin" type="button"' + (st.installed && pre.join_allowed ? '' : ' disabled') + '>' + (st.logged_in ? 'Apply Options' : 'Join Tailnet') + '</button></div>' +
-          (st.installed ? '' : '<p class="small muted">Install Tailscale first.</p>') +
-          loginBox +
-        '</div>' +
-        '<div class="card" id="tsOptionsCard"><div class="card-head"><div class="card-title"><svg><use href="#i-conn"/></svg>Safe Router Options</div></div>' +
-          '<label class="ts-opt"><input type="checkbox" id="tsAcceptDns"' + (tsUi.acceptDns ? ' checked' : '') + '> <span><strong>Accept DNS</strong> <span class="badge">OFF by default</span><br><span class="small muted">Leave off so Tailscale does not override the router\'s DNS.</span></span></label>' +
-          '<label class="ts-opt"><input type="checkbox" id="tsAcceptRoutes"' + (tsUi.acceptRoutes ? ' checked' : '') + '> <span><strong>Accept Routes</strong> <span class="badge">OFF by default</span><br><span class="small muted">Leave off so routes advertised by other devices do not change the router\'s routing.</span></span></label>' +
-          '<label class="ts-opt"><input type="checkbox" id="tsAdvEnable"' + (tsUi.advertise ? ' checked' : '') + '> <span><strong>Advertise Subnet</strong></span></label>' +
-          '<label class="field">Subnet<input type="text" id="tsAdvSubnet" value="' + esc(tsUi.subnet) + '" placeholder="' + esc(tsSubnetDefault) + '"></label>' +
-          (st.passthrough_on === true ? '<div class="callout small" id="tsAdvWarn"><strong>Passthrough is ON:</strong> the Suncomm does not route the home LAN, so advertising a subnet from the Suncomm will not make your home LAN reachable. Run a subnet router on your downstream router or a LAN device instead.</div>' : '') +
-          '<label class="ts-opt"><input type="checkbox" id="tsBoot"' + (tsUi.boot ? ' checked' : '') + '> <span><strong>Start on Boot</strong><br><span class="small muted">Enables or disables the Tailscale init script.</span></span></label>' +
-          '<div class="row" style="margin-top:10px">' +
-            '<button class="btn danger" id="tsDown" type="button"' + (st.installed ? '' : ' disabled') + '>Disconnect</button>' +
-            '<button class="btn danger" id="tsLogout" type="button"' + (st.installed ? '' : ' disabled') + '>Logout</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      '</div>';
-
-    const pageMain = box;
-    const rerender = () => { if (stillOnView("tailscale", pageMain)) renderTailscale(); };
-    $("#tsRefresh").onclick = rerender;
-    $("#tsPreflightRun").onclick = async () => { try { await api("/api/tailscale/preflight"); } catch (e) { toast(e.message, "bad"); } rerender(); };
-    const remember = () => {
-      tsUi.acceptDns = $("#tsAcceptDns").checked;
-      tsUi.acceptRoutes = $("#tsAcceptRoutes").checked;
-      tsUi.advertise = $("#tsAdvEnable").checked;
-      tsUi.subnet = $("#tsAdvSubnet").value.trim() || tsSubnetDefault;
-      tsUi.boot = $("#tsBoot").checked;
-      const m = document.querySelector('input[name="tsMethod"]:checked');
-      if (m) tsUi.method = m.value;
-    };
-    $$('input[name="tsMethod"]').forEach(r => r.onchange = () => { remember(); $("#tsKeyField").hidden = tsUi.method !== "auth_key"; });
-    $("#tsAdvSubnet").oninput = () => {
-      const v = $("#tsAdvSubnet").value.trim();
-      tsUi.subnetEdited = !!v && v !== tsSubnetDefault;
-      tsUi.subnet = v || tsSubnetDefault;
-    };
-    $("#tsInstall").onclick = async () => {
-      $("#tsInstall").disabled = true;
-      try {
-        const r = await api("/api/tailscale/install", { method: "POST", body: JSON.stringify({ dry_run: false }) });
-        tsUi.output = "$ opkg update && opkg install tailscale\n" + (r.output || "") ;
-        toast(r.message, "ok");
-      } catch (e) { tsUi.output = (e.data && e.data.output) || ""; toast(e.message, "bad"); }
-      rerender();
-    };
-    $("#tsDryRun").onclick = async () => {
-      try {
-        const r = await api("/api/tailscale/install", { method: "POST", body: JSON.stringify({ dry_run: true }) });
-        tsUi.output = "Dry run (nothing installed):\n$ " + r.commands.join("\n$ ") + "\n" + (r.install_allowed ? "Preflight: all checks pass." : "Preflight: install would be blocked.");
-      } catch (e) { toast(e.message, "bad"); }
-      rerender();
-    };
-    $("#tsJoin").onclick = async () => {
-      remember();
-      const body = { method: tsUi.method, accept_dns: tsUi.acceptDns, accept_routes: tsUi.acceptRoutes,
-        advertise_enabled: tsUi.advertise, advertise_subnet: tsUi.advertise ? tsUi.subnet : "", start_on_boot: tsUi.boot };
-      const keyEl = $("#tsAuthKey");
-      if (tsUi.method === "auth_key") body.auth_key = keyEl ? keyEl.value : "";
-      if (keyEl) keyEl.value = "";
-      $("#tsJoin").disabled = true;
-      try {
-        const r = await api("/api/tailscale/up", { method: "POST", body: JSON.stringify(body) });
-        toast(r.message, "ok");
-        if (r.warning) toast(r.warning, "warn");
-      } catch (e) { toast(e.message, "bad"); }
-      body.auth_key = "";
-      rerender();
-    };
-    if ($("#tsCopyUrl")) $("#tsCopyUrl").onclick = async () => {
-      try { await navigator.clipboard.writeText($("#tsLoginUrl").textContent); toast("Login URL copied.", "ok"); } catch (e) { toast("Copy failed. Select the URL and copy it.", "bad"); }
-    };
-    if ($("#tsDemoApprove")) $("#tsDemoApprove").onclick = async () => {
-      try { await api("/api/tailscale/demo-setup", { method: "POST", body: JSON.stringify({ complete_login: true }) }); } catch (e) { toast(e.message, "bad"); }
-      rerender();
-    };
-    $("#tsDown").onclick = () => confirmModal("Disconnect Tailscale?", "Runs tailscale down. The router stays logged in and can reconnect later.", async () => {
-      try { const r = await api("/api/tailscale/down", { method: "POST", body: JSON.stringify({ confirm: true }) }); toast(r.message, "ok"); } catch (e) { toast(e.message, "bad"); }
-      rerender();
-    });
-    $("#tsLogout").onclick = () => confirmModal("Log out of Tailscale?", "Runs tailscale logout. You will need a new login or auth key to join again.", async () => {
-      try { const r = await api("/api/tailscale/logout", { method: "POST", body: JSON.stringify({ confirm: true }) }); toast(r.message, "ok"); } catch (e) { toast(e.message, "bad"); }
-      rerender();
-    });
-    if (demo) {
-      const setup = async (b) => { try { await api("/api/tailscale/demo-setup", { method: "POST", body: JSON.stringify(b) }); } catch (e) { toast(e.message, "bad"); } rerender(); };
-      $("#tsDemoFlash").onchange = () => setup({ overlay_free_mb: Number($("#tsDemoFlash").value) });
-      $("#tsDemoArch").onchange = () => setup({ arch: $("#tsDemoArch").value });
-      $("#tsDemoPt").onchange = async () => { try { await api("/api/keep/demo-scenario", { method: "POST", body: JSON.stringify({ scenario: $("#tsDemoPt").value }) }); } catch (e) { toast(e.message, "bad"); } rerender(); };
-      $("#tsDemoReset").onclick = () => setup({ reset: true });
-      try {
-        const k = await api("/api/keep");
-        $("#tsDemoPt").value = k.passthrough_on === true ? "case_a" : "cant_tell";
-        const fm = pre.overlay_free_mb;
-        if (fm !== null && fm !== undefined) $("#tsDemoFlash").value = fm < 25 ? "18" : fm < 60 ? "30" : "86";
-        if (pre.arch) $("#tsDemoArch").value = ["aarch64", "armv7l", "x86_64"].includes(pre.arch) ? pre.arch : "mips";
-      } catch (e) { /* demo selectors are optional */ }
-    }
-  }
-
   // v1.6: the old "keep" view lives inside the unified Passthrough tab.
-  const VIEW_ALIASES = { keep: "passthrough", "keep-reachable": "passthrough" };
+  const VIEW_ALIASES = { keep: "passthrough", "keep-reachable": "passthrough", tailscale: "overview" };
   function canonView(v) { return VIEW_ALIASES[v] || v; }
 
   async function navigate(view) {
@@ -2123,7 +1931,6 @@
     else if (view === "devices") await renderDevices();
     else if (view === "vpn") await renderVpn();
     else if (view === "passthrough") await renderKeep();
-    else if (view === "tailscale") await renderTailscale();
     if ($("#content") !== main) return;  // user already moved to another tab
     await showVerdict(view);
     if ($("#content") !== main) return;

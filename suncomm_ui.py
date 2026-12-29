@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center (suncomm-ui v1.7.0)
+Suncomm Control Center (suncomm-ui v1.7.1)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -35,7 +35,6 @@ import urllib.error
 import wgconf
 import keepreach
 import v15_features
-import tailscale_manager
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -44,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in this release (preview only; the background "
                             "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")
@@ -52,8 +51,6 @@ CASEB_DISABLED_MSG = ("Automated Suncomm-side Case B apply is disabled in this r
                       "guides on the Passthrough tab. Surgical Case B Undo is still available.")
 WEB_API_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi). "
                     "The web password is enough. SSH is not used.")
-TAILSCALE_WEB_ONLY_MSG = ("Live Tailscale management needs a router shell, which this app no longer uses. "
-                          "Connect with the web password for the other pages. Demo mode still shows the guarded Tailscale flow.")
 KEEP_SHELL_WEB_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi), so router-shell inspection is not used. "
                            "Passthrough state still comes from lte.get_ipmode.")
 
@@ -952,7 +949,8 @@ def _sanitize_loaded_config(cfg: dict[str, Any]) -> dict[str, Any]:
     if mode not in _VALID_MODES:
         mode = defaults["mode"]
     cfg["mode"] = mode
-    for stale in ("ssh_port", "ssh_user", "ssh_key", "at_device"):
+    for stale in ("ssh_port", "ssh_user", "ssh_key", "at_device",
+                  "tailscale", "tailscale_subnet", "tailscale_auth_key"):
         cfg.pop(stale, None)
     try:
         cfg["host"] = validate_host(cfg.get("host"))
@@ -2998,7 +2996,6 @@ class SuncommApp:
         self.watchdog_ctl = v15_features.WatchdogController(
             state_path=None if is_demo else (CONFIG_DIR / "watchdog_state.json")
         )
-        self.tailscale = tailscale_manager.TailscaleManager(self, self._passthrough_state)
 
     def _sync_history_store(self) -> None:
         is_demo = self.cfg.get("mode", "demo") == "demo"
@@ -3054,21 +3051,7 @@ class SuncommApp:
             watchdog=self.cfg.get("watchdog", {}),
             recent_events=hist.get("recent_events") or [],
             cfg=self.cfg,
-            tailscale=self._tailscale_diag(),
         )
-
-    def _passthrough_state(self) -> bool | None:
-        raw, _ = KeepController(self).read_ipmode()
-        v = str(raw.get("ipmode")) if raw and raw.get("ipmode") is not None else None
-        return (v == "1") if v in ("0", "1") else None
-
-    def _tailscale_diag(self) -> dict[str, Any]:
-        try:
-            st = self.tailscale.status()
-        except Exception:
-            return {}
-        return {k: st.get(k) for k in ("installed", "service_running", "logged_in", "backend_state",
-                                      "tailscale_ip", "magicdns", "subnet_routes")}
 
     def get_ui_settings(self) -> dict[str, Any]:
         return {
@@ -3356,11 +3339,6 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
                 disposition=f'attachment; filename="suncomm-diagnostics-sanitized-{ts}.md"',
             )
 
-        if path in ("/api/tailscale/status", "/api/tailscale/preflight"):
-            try:
-                return _reply(app.tailscale.status() if path.endswith("status") else app.tailscale.preflight())
-            except Exception as exc:
-                return _reply({"ok": False, "error": tailscale_manager.scrub(str(exc)[:200])}, status=502)
         if path == "/api/config":
             return _reply(redact_config(app.cfg))
         if path == "/api/settings":
@@ -3534,23 +3512,6 @@ def _dispatch_post(app: "SuncommApp", path: str, body: dict[str, Any]) -> ApiRep
             reseed = bool(body.get("reseed", False)) and app.cfg.get("mode", "demo") == "demo"
             app.signal_history.clear(reseed_demo=reseed)
             return _reply({"ok": True, "reseeded": reseed})
-        if path.startswith("/api/tailscale/"):
-            action = path[len("/api/tailscale/"):]
-            fn = {"install": app.tailscale.install, "up": app.tailscale.up, "down": app.tailscale.down,
-                  "logout": app.tailscale.logout, "demo-setup": app.tailscale.demo_setup}.get(action)
-            if fn is None:
-                return _reply({"ok": False, "error": "Unknown endpoint."}, status=404)
-            try:
-                return _reply(fn(body))
-            except ValueError as exc:
-                return _reply({"ok": False, "error": tailscale_manager.scrub(str(exc))}, status=400)
-            except tailscale_manager.TailscaleError as exc:
-                payload = {"ok": False, "error": tailscale_manager.scrub(str(exc))}
-                payload.update(exc.extra)
-                return _reply(payload, status=exc.status)
-            except Exception as exc:
-                return _reply({"ok": False, "error": tailscale_manager.scrub(str(exc)[:200])}, status=502)
-
         return _reply({"ok": False, "error": f"Unknown route: {path}"}, status=404)
     except ValueError as exc:
         return _reply({"ok": False, "error": str(exc)}, status=400)
