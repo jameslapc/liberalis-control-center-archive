@@ -170,7 +170,7 @@ jobs:
           $setup = Get-ChildItem dist/release/SuncommControlCenter-Setup-*.exe | Select-Object -First 1
           $desktop = [Environment]::GetFolderPath("Desktop")
           $before = @(Get-ChildItem -Force $desktop | Select-Object -ExpandProperty Name)
-          $refused = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/CURRENTUSER","/DIR=$desktop") -Wait -PassThru
+          $refused = Start-Process -FilePath $setup.FullName -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/CURRENTUSER","/DIR=$desktop") -Wait -PassThru
           if ($refused.ExitCode -eq 0) { throw "Setup accepted the Desktop folder" }
           $after = @(Get-ChildItem -Force $desktop | Select-Object -ExpandProperty Name)
           if (Compare-Object $before $after) { throw "Setup wrote files into the Desktop folder" }
