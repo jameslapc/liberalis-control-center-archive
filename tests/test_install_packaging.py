@@ -248,7 +248,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("arm64", md)
 
 
-@unittest.skipIf(sys.platform == "win32", "Unix installer tests")
+@unittest.skipIf(sys.platform == "win32", "POSIX-only: install.sh Unix installer tests need bash, a home directory layout, and Unix file modes")
 class TestUnixInstallerBehavior(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile_mod.TemporaryDirectory()

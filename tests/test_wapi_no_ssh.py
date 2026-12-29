@@ -213,5 +213,137 @@ class TestLiveKeepAndTailscaleWithoutSsh(unittest.TestCase):
         self.assertEqual(blocked.status, 409)
 
 
+QENG_OK = '+QENG: "servingcell","NOCONN","NR5G-SA","TDD",310,260,1A4F8201,412,504990,41,12,1,-84,-10,23,1,24\r\nOK'
+QCA_OK = '+QCAINFO: "PCC",504990,12,"NR5G BAND 41",412,-84,-10,23\r\nOK'
+QRSRP_OK = "+QRSRP: -84,-86,-85,-88,NR5G\r\nOK"
+QTEMP_OK = '+QTEMP:"modem-ambient-usr","41"\r\nOK'
+QGMR_OK = "RM551EGLAAR01A04M8G\r\nOK"
+AT_OK = {
+    'AT+QENG="servingcell"': QENG_OK,
+    "AT+QCAINFO": QCA_OK,
+    "AT+QRSRP": QRSRP_OK,
+    "AT+QTEMP": QTEMP_OK,
+    "AT+QGMR": QGMR_OK,
+}
+
+
+class FakeAtRouter:
+    """In-process /wapi stand-in. refuse is a set of AT commands, or True for all."""
+
+    def __init__(self, refuse=None):
+        self.refuse = refuse
+
+    def raw_post(self, module, api, param=None, mid=None, sid=None, timeout=None):
+        if module == "login" and api == "login":
+            return {"errcode": 0, "result": {"sid": "sid_fake"}}
+        if module == "lte" and api == "at_cmd":
+            cmd = str((param or {}).get("cmd") or "")
+            if self.refuse is True or (isinstance(self.refuse, set) and cmd in self.refuse):
+                return {"errcode": -1005, "errmsg": "at rejected"}
+            return {"errcode": 0, "result": {"result": AT_OK.get(cmd, "OK")}}
+        if module == "system" and api == "get_info":
+            return {"errcode": 0, "result": {"uptime": 1000, "soft_version": "demo"}}
+        if module == "lte" and api == "get_runtime":
+            return {"errcode": 0, "result": {
+                "info": {"LTE_RSRP": -84, "LTE_RSRQ": -10, "LTE_SINR": 23, "LTE_COPS": "T-Mobile",
+                         "LTE_SIMSLOT": "2", "LTE_VER": "RM551E"},
+                "status": {"ipv4addr": "192.0.2.2", "uptime": 900},
+                "ipv6status": {},
+            }}
+        if module == "lte" and api == "get_fan":
+            return {"errcode": 0, "result": {"temp": 70}}
+        if module == "ntraffic" and api == "get_total":
+            return {"errcode": 0, "result": {}}
+        if module == "lte" and api == "get_band":
+            return {"errcode": 0, "result": {"nr5g_band": "41", "lte_band": "2", "def_nr5g_band": "41", "def_lte_band": "2"}}
+        if module == "lte" and api == "get_mode":
+            return {"errcode": 0, "result": {"mode": "5g", "perl": "NR5G-SA"}}
+        if module == "lte" and api in ("get_cell", "get_cell4g", "get_cell_scan"):
+            return {"errcode": 0, "result": {}}
+        if module == "lte" and api == "get_ipmode":
+            return {"errcode": 0, "result": {"ipmode": "0"}}
+        if module == "lte" and api == "get_simslot":
+            return {"errcode": 0, "result": {"simslot": "2", "pre_simslot": "2"}}
+        if module == "lte" and api == "get":
+            return {"errcode": 0, "result": {"list": [], "current_apn": "0"}}
+        if module == "ttl" and api == "get":
+            return {"errcode": 0, "result": {"enabled": "1", "ttl": 65, "ttlv6": 65}}
+        if module == "wan" and api in ("get", "get_runtime"):
+            return {"errcode": 0, "result": {"disabled": "1", "proto": "dhcp"}}
+        if module == "lan" and api == "get":
+            return {"errcode": 0, "result": {"ipv4addr": "192.168.88.1"}}
+        return {"errcode": 0, "result": {}}
+
+
+class TestAtRefusalDoesNotTakeDownPages(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = {n: getattr(ui, n) for n in ("CONFIG_DIR", "CONFIG_PATH", "VPN_BACKUP_PATH")}
+        ui.CONFIG_DIR = Path(self.tmp.name)
+        ui.CONFIG_PATH = ui.CONFIG_DIR / "config.json"
+        ui.VPN_BACKUP_PATH = ui.CONFIG_DIR / "vpn-previous.json"
+        self.app = ui.SuncommApp(force_demo=False)
+        self.app.update_config({"mode": "wapi", "password": "web-secret"})
+
+    def tearDown(self):
+        try:
+            if self.app._demo_history:
+                self.app._demo_history.close()
+            if self.app._live_history:
+                self.app._live_history.close()
+        except Exception:
+            pass
+        for n, v in self.saved.items():
+            setattr(ui, n, v)
+        self.tmp.cleanup()
+
+    def attach(self, refuse):
+        client = ui.SuncommWapiClient("192.168.88.1", password="web-secret")
+        client._raw_post = FakeAtRouter(refuse).raw_post
+        self.app._wapi = client
+        return client
+
+    def test_refused_qtemp_keeps_overview_and_signal(self):
+        self.attach({"AT+QTEMP"})
+        rep = ui.dispatch_api(self.app, "GET", "/api/overview")
+        self.assertEqual(rep.status, 200, rep.payload)
+        serving = (rep.payload or {}).get("serving") or {}
+        self.assertEqual(serving.get("rsrp"), -84)
+        self.assertEqual(serving.get("sinr"), 23)
+        self.assertTrue(serving.get("band"))
+
+    def test_all_at_refused_pages_ok_console_reports_error(self):
+        self.attach(True)
+        for path in ("/api/overview", "/api/snapshot", "/api/diagnostics/preview"):
+            rep = ui.dispatch_api(self.app, "GET", path)
+            self.assertEqual(rep.status, 200, (path, rep.status, rep.payload))
+        at = ui.dispatch_api(self.app, "POST", "/api/at", {"cmd": "AT+QGMR"})
+        self.assertEqual(at.status, 502)
+        self.assertTrue(at.payload.get("error"))
+        self.assertIn("AT command failed", at.payload["error"])
+
+    def test_test_connection_ok_when_qgmr_refused(self):
+        client = self.attach({"AT+QGMR"})
+        client.login = lambda: None
+        result = self.app.test_connection()
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            result["message"],
+            "Connected. The router refused the modem firmware query, so AT features may be limited.",
+        )
+
+    def test_caseb_disabled_msg_does_not_claim_live_undo(self):
+        self.assertNotIn("Surgical Case B Undo is still available.", ui.CASEB_DISABLED_MSG)
+        md = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Live Case B Undo is gone too", md)
+        self.assertIn("BEFORE updating to 9.9.8", md)
+        self.assertIn("Firmware 9.9.8 does not start SSH by default. This app doesn't need it.", md)
+        self.assertNotIn("may disable", md)
+        self.assertNotIn("removed SSH", md)
+        live = ui.KeepController(self.app)
+        res = live.case_b_undo(True)
+        self.assertFalse(res["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

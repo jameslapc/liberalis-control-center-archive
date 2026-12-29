@@ -336,7 +336,7 @@ class BrowserSmoke(unittest.TestCase):
         self.page.wait_for_selector("#btnSaveConn", timeout=10000)
         text = self.page.evaluate("() => document.body.innerText")
         self.assertIn("Web UI Password", text)
-        self.assertIn("SSH is not used", text)
+        self.assertIn("Firmware 9.9.8 does not start SSH by default. This app doesn't need it.", text)
         self.assertEqual(self.page.locator("#cSshUser").count(), 0)
         self.assertEqual(self.page.locator("#cSshKey").count(), 0)
         options = self.page.eval_on_selector_all("#cMode option", "els => els.map(e => e.value)")

@@ -49,7 +49,7 @@ APP_VERSION = "1.7.0"
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in this release (preview only; the background "
                             "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")
 CASEB_DISABLED_MSG = ("Automated Suncomm-side Case B apply is disabled in this release. Use the Case A downstream-router "
-                      "guides on the Passthrough tab. Surgical Case B Undo is still available.")
+                      "guides on the Passthrough tab.")
 WEB_API_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi). "
                     "The web password is enough. SSH is not used.")
 TAILSCALE_WEB_ONLY_MSG = ("Live Tailscale management needs a router shell, which this app no longer uses. "
@@ -1191,6 +1191,10 @@ def _wapi_result(resp: dict[str, Any], action: str = "request") -> dict[str, Any
     return {"ok": False, "error": err_str, "errcode": err, "resp": resp}
 
 
+class AtRefused(RuntimeError):
+    """The router answered, but refused this AT command."""
+
+
 class SuncommWapiClient:
     """Client for Suncomm O8 Ultra Vue SPA /wapi JSON RPC interface."""
 
@@ -1276,11 +1280,17 @@ class SuncommWapiClient:
             msg = f"Suncomm /wapi AT command failed (errcode {err})"
             if detail:
                 msg += f": {detail}"
-            raise RuntimeError(msg)
+            raise AtRefused(msg)
         res = resp.get("result")
         if isinstance(res, dict):
             return str(res.get("result", ""))
         return str(res or "")
+
+    def _at_read(self, cmd, timeout=15.0):
+        try:
+            return self.at_cmd(cmd, timeout=timeout)
+        except AtRefused:
+            return ""
 
     def get_overview(self) -> dict[str, Any]:
         sys_info = (self.call("system", "get_info").get("result") or {})
@@ -1289,11 +1299,11 @@ class SuncommWapiClient:
         ntraf = (self.call("ntraffic", "get_total").get("result") or {})
 
         # Pull rich Quectel RM551E-GL telemetry via lte.at_cmd
-        qeng_raw = self.at_cmd('AT+QENG="servingcell"')
-        qca_raw = self.at_cmd("AT+QCAINFO")
-        qrsrp_raw = self.at_cmd("AT+QRSRP")
-        qtemp_raw = self.at_cmd("AT+QTEMP")
-        qgmr_raw = self.at_cmd("AT+QGMR")
+        qeng_raw = self._at_read('AT+QENG="servingcell"')
+        qca_raw = self._at_read("AT+QCAINFO")
+        qrsrp_raw = self._at_read("AT+QRSRP")
+        qtemp_raw = self._at_read("AT+QTEMP")
+        qgmr_raw = self._at_read("AT+QGMR")
 
         serving = parse_qeng_servingcell(qeng_raw)
         ca_list = parse_qcainfo(qca_raw)
@@ -3199,7 +3209,11 @@ class SuncommApp:
         client = self.get_client()
         client.sid = ZERO_SID
         client.login()
-        fw = parse_qgmr(client.at_cmd("AT+QGMR", timeout=10.0))
+        try:
+            fw = parse_qgmr(client.at_cmd("AT+QGMR", timeout=10.0))
+        except AtRefused:
+            return {"ok": True, "mode": "wapi",
+                    "message": "Connected. The router refused the modem firmware query, so AT features may be limited."}
         return {"ok": True, "mode": "wapi", "message": f"Connected via Suncomm /wapi ({fw or 'RM551E-GL'})."}
 
     def build_snapshot(self) -> dict[str, Any]:
