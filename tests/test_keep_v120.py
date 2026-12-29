@@ -308,7 +308,7 @@ class TestValidationV120(unittest.TestCase):
         self.assertTrue(s["overlap_checked"])
 
 
-@unittest.skipIf(sys.platform == "win32", "Merlin script needs a POSIX sh")
+@unittest.skipIf(sys.platform == "win32", "POSIX-only: Merlin keep-reachable script tests need a POSIX sh and stub commands")
 @unittest.skipUnless(STUBS.is_dir(), "stub commands not available")
 class TestMerlinScriptV120(unittest.TestCase):
     def setUp(self):

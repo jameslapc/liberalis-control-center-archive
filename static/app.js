@@ -1257,7 +1257,7 @@
           '<label class="field">Web UI Password ' + (cfg.has_password ? '<span class="badge ok">Saved</span>' : '') + '<input type="password" id="cPass" placeholder="' + (cfg.has_password ? "Leave blank to keep saved password" : "Enter Suncomm admin password") + '"></label>' +
           '<label class="field">Web Port<input type="number" id="cPort" value="' + esc(cfg.port || 80) + '"></label>' +
         '</div>' +
-        '<p class="small muted">Login uses the router web password only. SSH is not used. Firmware 9.9.8 and later may disable SSH; the web API is enough for this app.</p>' +
+        '<p class="small muted">Login uses the router web password only. Firmware 9.9.8 does not start SSH by default. This app doesn\'t need it.</p>' +
         '<div class="row"><button class="btn primary" id="btnSaveConn">Save &amp; Apply</button><button class="btn" id="btnTestConn">Test Connection</button><button class="btn sm" id="btnQuickDemo">Switch to Demo</button></div>' +
         '<div id="testResult" class="small muted"></div>' +
       '</div></div>';

@@ -16,7 +16,7 @@ It is made for the Suncomm O8 Ultra. It is not affiliated with Suncomm or Quecte
 - **AT Console & SMS:** send standard modem AT commands through the router web API (`/wapi` `lte.at_cmd`) and read or delete text messages.
 - **Connection:** choose demo mode or connect to your router with the web password. SSH is not used.
 
-The app talks to the Suncomm only through the HTTP `/wapi` JSON RPC. Firmware 9.9.8 and later may disable LAN SSH; the web password is enough.
+The app talks to the Suncomm only through the HTTP `/wapi` JSON RPC. Firmware 9.9.8 does not start SSH by default. This app doesn't need it.
 
 Each page starts with a short summary. Press 1 to 8, then 0, to move between pages in sidebar order, or R to refresh.
 
@@ -225,9 +225,10 @@ This is an independent project. It is not affiliated with or endorsed by Suncomm
 ## New in v1.7.0
 
 - **Web API only:** the app no longer uses SSH. Login is the router web password. AT Console, overview, bands, SMS, passthrough, VPN, and the other live pages go through `/wapi`.
-- **Firmware without SSH:** firmware 9.9.8 and later may disable LAN SSH. Core features keep working through the web API.
+- **Firmware 9.9.8 does not start SSH by default. This app doesn't need it.** Core features keep working through the web API.
 - **Saved SSH settings:** an old `ssh` or `auto` connection mode is treated as web API mode. SSH username, key, and AT device settings are ignored.
 - **Keep Suncomm Reachable:** demo mode still shows the Keep Suncomm Reachable scenarios. Live Case B shell changes are not available without a router shell. Passthrough on/off still uses `/wapi`.
+- **Live Case B Undo is gone too.** Anyone who applied Case B with an older version should undo Case B with that older version BEFORE updating to 9.9.8.
 
 ## New in v1.7.1
 
