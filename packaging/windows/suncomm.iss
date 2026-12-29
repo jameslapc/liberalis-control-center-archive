@@ -184,12 +184,27 @@ begin
     Result := True;
 end;
 
+var
+  SilentWebView2Failed: Boolean;
+
 procedure ReportWebView2Problem(const Msg: String; const Kind: TMsgBoxType);
 begin
-  { Plain MsgBox waits for a click. Silent setup must not hang, and it must fail. }
+  { Plain MsgBox waits for a click. Silent setup must not hang, and it must fail.
+    Abort does not end Setup when it is called from CurStepChanged(ssPostInstall). }
   if WizardSilent then
-    Abort;
+  begin
+    SilentWebView2Failed := True;
+    Exit;
+  end;
   MsgBox(Msg, Kind, MB_OK);
+end;
+
+function GetCustomSetupExitCode: Integer;
+begin
+  if SilentWebView2Failed then
+    Result := 1
+  else
+    Result := 0;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

@@ -189,6 +189,7 @@ jobs:
             throw "Silent setup hung on a WebView2 failure"
           }
           if ($proc.ExitCode -eq 0) { throw "Silent setup succeeded after a WebView2 failure" }
+          Write-Host "Silent WebView2 failure exited $($proc.ExitCode)"
 
   macos-gui:
     name: macOS dmg smoke

@@ -198,7 +198,8 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         cur = iss.split("procedure CurStepChanged", 1)[1].split("function InitializeUninstall", 1)[0]
         self.assertNotIn("MsgBox(", cur)
         self.assertIn("WizardSilent", iss)
-        self.assertIn("Abort", iss)
+        self.assertIn("GetCustomSetupExitCode", iss)
+        self.assertIn("SilentWebView2Failed", iss)
         self.assertIn("ReportWebView2Problem", cur)
         self.assertIn("WEBVIEW2TEST=missing", ci)
         self.assertIn("DisableDirPage=yes", iss)
