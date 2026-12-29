@@ -32,7 +32,7 @@ The Connectivity Watchdog is *(preview only, not active)*.
 
 Tested on one Suncomm O8 Ultra with a Quectel RM551E-GL on T-Mobile; other models may not work.
 
-Not yet proven on a real router: turning passthrough on or off from this app, the optional backup-address change (Case B), and a real VPN connection. Try those only when you can reach the router in person.
+Not yet proven on a real router: turning passthrough on or off from this app, and a real VPN connection. Try those only when you can reach the router in person.
 
 This version can no longer undo the backup-address change (Case B), so anyone who applied it with an older version should undo it with that older version BEFORE updating the router to 9.9.8.
 
@@ -41,8 +41,8 @@ This version can no longer undo the backup-address change (Case B), so anyone wh
 - **Lock the SIM before turning passthrough on.** If SIM selection is automatic, the router can hunt through empty slots and drop the connection. Before turning passthrough on, the app locks the SIM slot in use, reads the setting back, and stops if the lock did not stick or the slot in use is unknown.
 - **Turning passthrough off restarts the router.** The 2.5G port also leaves the router's LAN, so a cable in that port must move to a 1G port. The app warns you before it does this.
 - **Backups come first.** The old SIM settings are saved before any SIM change, and the previous VPN settings are saved before any VPN change, so you can go back.
-- **Preview and confirm.** Changes that can drop the connection show what will happen and ask you to confirm.
-- **Private details are removed** from the sanitized diagnostic export and from reports and logs: passwords, IMEI, ICCID, phone numbers, cell IDs, MAC addresses and public IP addresses. The **Raw Snapshot JSON** export is not redacted and includes the IMEI. Your router password is saved only on your own computer.
+- **Confirm before risky changes.** Changing bands, locking a tower, switching passthrough and rebooting ask you to confirm first. Smaller changes, such as **Unlock All Cells** and TTL, apply right away.
+- **Private details are removed** from the sanitized diagnostic export and from reports and logs: passwords, IMEI, ICCID, phone numbers, cell IDs, MAC addresses and public IP addresses. Check the export before you post it: a phone number written as plain digits, or a MAC address without separators, is not caught. The **Raw Snapshot JSON** export is not redacted and includes the IMEI. Your router password is saved only on your own computer.
 - The app never flashes firmware.
 
 ## Download and install
@@ -101,7 +101,13 @@ cd liberalis-control-center
 ./install.sh
 ```
 
-On Windows, run `install.ps1` instead of `./install.sh`. Demo mode from source: `python3 desktop_app.py --demo`.
+On Windows, use this in place of `./install.sh`:
+
+```
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Demo mode from source: `python3 desktop_app.py --demo`.
 
 ## Reporting a problem
 

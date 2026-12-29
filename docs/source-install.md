@@ -6,7 +6,13 @@ You need Python 3.10 or newer. The scripts create a private `.venv`, install the
 
 On Windows, saved settings live under your user profile folder and rely on that folder's permissions. The Unix `0600` file mode is not promised on Windows.
 
-Add a Desktop shortcut on Windows with `-Desktop`. If Python is missing, install it from [python.org](https://www.python.org/downloads/) or with `winget install Python.Python.3.12`.
+On Windows, install with:
+
+```
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Add `-Desktop` to that command for a Desktop shortcut. If Python is missing, install it from [python.org](https://www.python.org/downloads/) or with `winget install Python.Python.3.12`.
 
 - Linux copies the app to `~/.local/share/suncomm-control-center`, adds **Suncomm Control Center** to the applications menu, and installs the `suncomm-control-center` command in `~/.local/bin`.
 - macOS copies the app to `~/Library/Application Support/SuncommControlCenter` and adds a clickable **Suncomm Control Center.app** in `~/Applications`.
