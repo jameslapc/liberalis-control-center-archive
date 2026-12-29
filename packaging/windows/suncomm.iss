@@ -143,7 +143,7 @@ end;
 function RefuseBadInstallDir(const Dir: String): Boolean;
 begin
   Result := InstallDirAllowed(Dir);
-  if not Result then
+  if (not Result) and (not WizardSilent) then
     MsgBox('Suncomm Control Center cannot be installed in that folder. Choose a dedicated folder, such as the default location under your user profile. Setup will not install into the Desktop, Downloads, Documents, your user folder, the folder that holds this setup file, or a folder that already has other files.', mbError, MB_OK);
 end;
 
