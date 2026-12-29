@@ -331,6 +331,28 @@ class BrowserSmoke(unittest.TestCase):
         self.assertIn("n41", text)
         self.assertEqual(self.errors, [])
 
+    def test_connection_and_at_console_are_web_only(self):
+        self.page.goto(self.base + "/#connection")
+        self.page.wait_for_selector("#btnSaveConn", timeout=10000)
+        text = self.page.evaluate("() => document.body.innerText")
+        self.assertIn("Web UI Password", text)
+        self.assertIn("Firmware 9.9.8 does not start SSH by default. This app doesn't need it.", text)
+        self.assertEqual(self.page.locator("#cSshUser").count(), 0)
+        self.assertEqual(self.page.locator("#cSshKey").count(), 0)
+        options = self.page.eval_on_selector_all("#cMode option", "els => els.map(e => e.value)")
+        self.assertEqual(options, ["wapi", "demo"])
+        self.page.goto(self.base + "/#console")
+        self.page.wait_for_selector("#btnSendAt", timeout=10000)
+        self.page.fill("#atInput", "AT+QGMR")
+        self.page.click("#btnSendAt")
+        self.page.wait_for_function(
+            "() => (document.querySelector('#atTerm') || {}).innerText && document.querySelector('#atTerm').innerText.includes('AT+QGMR')",
+            timeout=10000,
+        )
+        term = self.page.evaluate("() => document.querySelector('#atTerm').innerText")
+        self.assertIn("AT+QGMR", term)
+        self.assertEqual(self.errors, [])
+
     def test_network_unknown_passthrough_verdict(self):
         def patch_network(route):
             resp = route.fetch()

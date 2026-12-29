@@ -288,45 +288,6 @@ class TestRedactionV120(KeepBase):
             self.assertEqual(stat.S_IMODE(ui.KEEP_REPORT_PATH.stat().st_mode), 0o600)
 
 
-@unittest.skipIf(sys.platform == "win32", "POSIX fake ssh scripts")
-class TestSshInspectorV120(unittest.TestCase):
-    def test_password_not_on_command_line(self):
-        tmp = Path(tempfile.mkdtemp())
-        fake_ssh = tmp / "ssh"
-        log = tmp / "log"
-        fake_ssh.write_text("#!/bin/sh\n{ echo \"ARGS: $*\"; echo \"ASKPASS: $SSH_ASKPASS\"; \"$SSH_ASKPASS\"; cat >/dev/null; } > " + str(log) + "\necho '===board'\n")
-        fake_ssh.chmod(0o755)
-        old = os.environ["PATH"]
-        os.environ["PATH"] = str(tmp) + os.pathsep + old
-        try:
-            res = ui.SshInspector("192.168.88.1", 22, "root", DUMMY_PASSWORD).run(keepreach.SSH_PROBE_SCRIPT)
-        finally:
-            os.environ["PATH"] = old
-        text = log.read_text()
-        self.assertEqual(res["status"], "ok")
-        self.assertNotIn(DUMMY_PASSWORD, text.split("ASKPASS")[0])
-        self.assertIn(DUMMY_PASSWORD, text)  # delivered through the askpass helper only
-        self.assertFalse(list(Path(tempfile.gettempdir()).glob("suncomm-askpass-*")))
-        shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_refused_classification(self):
-        tmp = Path(tempfile.mkdtemp())
-        fake_ssh = tmp / "ssh"
-        fake_ssh.write_text("#!/bin/sh\necho 'Permission denied, please try again.' >&2\nexit 255\n")
-        fake_ssh.chmod(0o755)
-        old = os.environ["PATH"]
-        os.environ["PATH"] = str(tmp) + os.pathsep + old
-        try:
-            res = ui.SshInspector("192.168.88.1", 22, "root", DUMMY_PASSWORD).run("echo hi")
-        finally:
-            os.environ["PATH"] = old
-        self.assertEqual(res["status"], "refused")
-        shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_no_credentials(self):
-        self.assertEqual(ui.SshInspector("192.168.88.1").run("echo")["status"], "no_credentials")
-
-
 class TestValidationV120(unittest.TestCase):
     def test_defaults_ok(self):
         s = keepreach.validate_keep_settings()
@@ -347,7 +308,7 @@ class TestValidationV120(unittest.TestCase):
         self.assertTrue(s["overlap_checked"])
 
 
-@unittest.skipIf(sys.platform == "win32", "Merlin script needs a POSIX sh")
+@unittest.skipIf(sys.platform == "win32", "POSIX-only: Merlin keep-reachable script tests need a POSIX sh and stub commands")
 @unittest.skipUnless(STUBS.is_dir(), "stub commands not available")
 class TestMerlinScriptV120(unittest.TestCase):
     def setUp(self):

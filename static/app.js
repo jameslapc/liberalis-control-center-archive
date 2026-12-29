@@ -1128,7 +1128,7 @@
           '</div>' +
 
           '<div class="card">' +
-            '<div class="card-head"><div><div class="card-title"><svg><use href="#i-term"/></svg>Raw Quectel AT Command Console</div><div class="card-sub">Sends AT directly over Suncomm /wapi (lte.at_cmd) or OpenWrt SSH.</div></div>' +
+            '<div class="card-head"><div><div class="card-title"><svg><use href="#i-term"/></svg>Raw Quectel AT Command Console</div><div class="card-sub">Sends AT through the Suncomm web API (/wapi lte.at_cmd).</div></div>' +
             '<div class="row" style="gap:8px;align-items:center"><span class="small muted">Raw snapshot includes unredacted identifiers (IMEI)</span><button class="btn sm" id="btnSnap"><svg><use href="#i-download"/></svg>Raw Snapshot JSON</button></div></div>' +
             '<div class="row">' + presetBtns + '</div>' +
             '<div class="row"><input type="text" id="atInput" class="mono" placeholder="Enter AT command, e.g. AT+QENG=&quot;servingcell&quot;" style="flex:1"><button class="btn primary" id="btnSendAt">Send AT</button></div>' +
@@ -1251,26 +1251,31 @@
         '<span class="badge ' + (cfg.mode === "demo" ? "warn" : "ok") + '">' + esc(cfg.mode.toUpperCase()) + '</span></div>' +
         '<div class="grid grid-2">' +
           '<label class="field">Transport Mode<select id="cMode">' +
-            '<option value="auto"' + (cfg.mode === "auto" ? " selected" : "") + '>Auto (Web API /wapi, SSH fallback)</option>' +
-            '<option value="wapi"' + (cfg.mode === "wapi" ? " selected" : "") + '>Suncomm Web API (/wapi + HTTP AT)</option>' +
-            '<option value="ssh"' + (cfg.mode === "ssh" ? " selected" : "") + '>Direct OpenWrt SSH + Quectel AT</option>' +
+            '<option value="wapi"' + (cfg.mode === "wapi" ? " selected" : "") + '>Suncomm Web API (/wapi)</option>' +
             '<option value="demo"' + (cfg.mode === "demo" ? " selected" : "") + '>Interactive Demo Simulator</option>' +
           '</select></label>' +
           '<label class="field">Suncomm Host / IP<input type="text" id="cHost" class="mono" value="' + esc(cfg.host || "192.168.88.1") + '"></label>' +
           '<label class="field">Web UI Password ' + (cfg.has_password ? '<span class="badge ok">Saved</span>' : '') + '<input type="password" id="cPass" placeholder="' + (cfg.has_password ? "Leave blank to keep saved password" : "Enter Suncomm admin password") + '"></label>' +
           '<label class="field">Web Port<input type="number" id="cPort" value="' + esc(cfg.port || 80) + '"></label>' +
-          '<label class="field">SSH Username<input type="text" id="cSshUser" class="mono" value="' + esc(cfg.ssh_user || "root") + '"></label>' +
-          '<label class="field">SSH Private Key Path (optional)<input type="text" id="cSshKey" class="mono" value="' + esc(cfg.ssh_key || "") + '" placeholder="~/.ssh/id_ed25519"></label>' +
         '</div>' +
+        '<p class="small muted">Login uses the router web password only. Firmware 9.9.8 does not start SSH by default. This app doesn\'t need it.</p>' +
         '<div class="row"><button class="btn primary" id="btnSaveConn">Save &amp; Apply</button><button class="btn" id="btnTestConn">Test Connection</button><button class="btn sm" id="btnQuickDemo">Switch to Demo</button></div>' +
         '<div id="testResult" class="small muted"></div>' +
       '</div></div>';
 
-    $("#btnSaveConn").onclick = async () => {
-      const main = $("#content");
+    const saveBtn = main.querySelector("#btnSaveConn");
+    const testBtn = main.querySelector("#btnTestConn");
+    const demoBtn = main.querySelector("#btnQuickDemo");
+    if (!saveBtn || !testBtn || !demoBtn) return;
+
+    saveBtn.onclick = async () => {
       try {
-        const body = { mode: $("#cMode").value, host: $("#cHost").value.trim() || "192.168.88.1", port: Number($("#cPort").value) || 80, ssh_user: $("#cSshUser").value.trim() || "root", ssh_key: $("#cSshKey").value.trim() };
-        if ($("#cPass").value) body.password = $("#cPass").value;
+        const modeEl = main.querySelector("#cMode");
+        const hostEl = main.querySelector("#cHost");
+        const portEl = main.querySelector("#cPort");
+        const passEl = main.querySelector("#cPass");
+        const body = { mode: modeEl.value, host: hostEl.value.trim() || "192.168.88.1", port: Number(portEl.value) || 80 };
+        if (passEl.value) body.password = passEl.value;
         await api("/api/config", { method: "POST", body: JSON.stringify(body) });
         await refreshStatus();
         // The Suncomm address may have changed: Passthrough snippets and the Tailscale
@@ -1280,19 +1285,19 @@
         if (stillOnView("connection", main)) renderConnection();
       } catch (e) { toast(e.message, "bad"); }
     };
-    $("#btnTestConn").onclick = async () => {
-      $("#testResult").textContent = "Testing connection…";
+    testBtn.onclick = async () => {
+      const resultEl = main.querySelector("#testResult");
+      if (resultEl) resultEl.textContent = "Testing connection…";
       try {
         const r = await api("/api/config/test", { method: "POST", body: "{}" });
-        $("#testResult").innerHTML = '<span class="badge ok">OK</span> ' + esc(r.message);
+        if (resultEl) resultEl.innerHTML = '<span class="badge ok">OK</span> ' + esc(r.message);
         toast(r.message, "ok");
       } catch (e) {
-        $("#testResult").innerHTML = '<span class="badge bad">FAILED</span> ' + esc(e.message);
+        if (resultEl) resultEl.innerHTML = '<span class="badge bad">FAILED</span> ' + esc(e.message);
         toast(e.message, "bad");
       }
     };
-    $("#btnQuickDemo").onclick = async () => {
-      const main = $("#content");
+    demoBtn.onclick = async () => {
       await api("/api/config", { method: "POST", body: JSON.stringify({ mode: "demo" }) });
       await refreshStatus();
       toast("Switched to Interactive Demo mode.", "ok");
@@ -1955,7 +1960,7 @@
         '<label class="small muted">Demo passthrough <select id="tsDemoPt"><option value="case_a">ON</option><option value="cant_tell">OFF</option></select></label>' +
         '<button class="btn sm" id="tsDemoReset" type="button">Reset demo</button></div>' : '') +
       tsBannerHtml(pre) +
-      (st.ssh_ok ? '' : '<div class="callout" role="alert"><span class="badge bad">SSH</span> ' + esc(st.ssh_detail || 'SSH is unavailable.') + '</div>') +
+      (st.ssh_ok ? '' : '<div class="callout" role="alert"><span class="badge bad">Web API</span> ' + esc(st.ssh_detail || 'Live Tailscale management is not available through the web API.') + '</div>') +
       '<div class="grid grid-2">' +
         '<div class="card" id="tsPreflightCard"><div class="card-head"><div class="card-title"><svg><use href="#i-shield"/></svg>Preflight Safety Checks</div>' +
           (pre.install_allowed ? '<span class="badge ok">READY</span>' : '<span class="badge bad">INSTALL BLOCKED</span>') + '</div>' +

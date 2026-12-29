@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 jameslapc
-"""Cross-platform ping, Windows SSH guard, and demo HTTP serve checks."""
+"""Cross-platform ping and demo HTTP serve checks."""
 from __future__ import annotations
 
 import http.client
@@ -140,17 +140,6 @@ class TestPingHelpers(unittest.TestCase):
         samples, loss = ui.parse_ping_output(text, 2, "win32")
         self.assertEqual(samples, [14.0, 13.0])
         self.assertEqual(loss, 0.0)
-
-
-class TestWindowsPasswordSsh(unittest.TestCase):
-    def test_password_ssh_refused_on_windows(self):
-        inspector = ui.SshInspector("192.168.88.1", 22, "root", "dummy-password")
-        with mock.patch.object(ui.sys, "platform", "win32"):
-            result = inspector.run("echo hi")
-        self.assertEqual(result["status"], "error")
-        self.assertEqual(result["detail"], ui.WINDOWS_PASSWORD_SSH_MSG)
-        self.assertIn("Password SSH is not supported on Windows yet", result["detail"])
-        self.assertIn("SSH key auth", result["detail"])
 
 
 class TestDesktopBackendReady(unittest.TestCase):

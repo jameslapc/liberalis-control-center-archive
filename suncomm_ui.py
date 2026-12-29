@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center (suncomm-ui v1.6.3)
+Suncomm Control Center (suncomm-ui v1.7.0)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -24,7 +24,6 @@ import math
 import os
 import random
 import re
-import shlex
 import socket
 import stat
 import subprocess
@@ -37,7 +36,6 @@ import wgconf
 import keepreach
 import v15_features
 import tailscale_manager
-import tempfile
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -46,13 +44,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in this release (preview only; the background "
                             "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")
 CASEB_DISABLED_MSG = ("Automated Suncomm-side Case B apply is disabled in this release. Use the Case A downstream-router "
-                      "guides on the Passthrough tab. Surgical Case B Undo is still available.")
-WINDOWS_PASSWORD_SSH_MSG = "Password SSH is not supported on Windows yet. Use Web API mode or SSH key auth."
+                      "guides on the Passthrough tab.")
+WEB_API_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi). "
+                    "The web password is enough. SSH is not used.")
+TAILSCALE_WEB_ONLY_MSG = ("Live Tailscale management needs a router shell, which this app no longer uses. "
+                          "Connect with the web password for the other pages. Demo mode still shows the guarded Tailscale flow.")
+KEEP_SHELL_WEB_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi), so router-shell inspection is not used. "
+                           "Passthrough state still comes from lte.get_ipmode.")
 
 
 def _watchdog_wants_enable(body: Any) -> bool:
@@ -897,25 +900,20 @@ def clean_ui_theme(value: Any) -> str:
 
 def default_config() -> dict[str, Any]:
     return {
-        "mode": "demo",  # "demo", "auto", "wapi", "ssh"
+        "mode": "demo",  # "demo" or "wapi"
         "host": DEFAULT_HOST,
         "port": 80,
         "username": "root",
         "password": "",
-        "ssh_port": 22,
-        "ssh_user": "root",
-        "ssh_key": "",
-        "at_device": "auto",
         "ui_layout": DEFAULT_UI_LAYOUT,
         "ui_theme": DEFAULT_UI_THEME,
         "watchdog": v15_features.default_watchdog_config(),
     }
 
 
-_SSH_USER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]{0,31}$")
-_AT_DEVICE_RE = re.compile(r"^/dev/[A-Za-z0-9_]+$")
 _HOSTNAME_RE = re.compile(r"^(?=.{1,253}$)(?!-)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.(?!-)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
-_VALID_MODES = ("demo", "auto", "wapi", "ssh")
+_VALID_MODES = ("demo", "wapi")
+_LEGACY_LIVE_MODES = ("auto", "ssh")
 
 
 def validate_host(value: Any) -> str:
@@ -934,20 +932,6 @@ def validate_host(value: Any) -> str:
     return s
 
 
-def validate_ssh_user(value: Any) -> str:
-    s = str(value or "").strip()
-    if not _SSH_USER_RE.match(s):
-        raise ValueError("Invalid ssh_user: must match ^[A-Za-z_][A-Za-z0-9_-]{0,31}$.")
-    return s
-
-
-def validate_at_device(value: Any) -> str:
-    s = str(value or "").strip()
-    if s == "auto" or _AT_DEVICE_RE.match(s):
-        return s
-    raise ValueError("Invalid at_device: must be 'auto' or match ^/dev/[A-Za-z0-9_]+$.")
-
-
 def validate_port(value: Any, name: str = "port") -> int:
     if isinstance(value, bool):
         raise ValueError(f"Invalid {name}: must be an integer between 1 and 65535.")
@@ -962,8 +946,14 @@ def validate_port(value: Any, name: str = "port") -> int:
 
 def _sanitize_loaded_config(cfg: dict[str, Any]) -> dict[str, Any]:
     defaults = default_config()
-    if cfg.get("mode") not in _VALID_MODES:
-        cfg["mode"] = defaults["mode"]
+    mode = str(cfg.get("mode") or "").strip().lower()
+    if mode in _LEGACY_LIVE_MODES:
+        mode = "wapi"
+    if mode not in _VALID_MODES:
+        mode = defaults["mode"]
+    cfg["mode"] = mode
+    for stale in ("ssh_port", "ssh_user", "ssh_key", "at_device"):
+        cfg.pop(stale, None)
     try:
         cfg["host"] = validate_host(cfg.get("host"))
     except ValueError:
@@ -972,18 +962,6 @@ def _sanitize_loaded_config(cfg: dict[str, Any]) -> dict[str, Any]:
         cfg["port"] = validate_port(cfg.get("port"), "port")
     except ValueError:
         cfg["port"] = defaults["port"]
-    try:
-        cfg["ssh_port"] = validate_port(cfg.get("ssh_port"), "ssh_port")
-    except ValueError:
-        cfg["ssh_port"] = defaults["ssh_port"]
-    try:
-        cfg["ssh_user"] = validate_ssh_user(cfg.get("ssh_user"))
-    except ValueError:
-        cfg["ssh_user"] = defaults["ssh_user"]
-    try:
-        cfg["at_device"] = validate_at_device(cfg.get("at_device"))
-    except ValueError:
-        cfg["at_device"] = defaults["at_device"]
     cfg["ui_layout"] = clean_ui_layout(cfg.get("ui_layout"))
     cfg["ui_theme"] = clean_ui_theme(cfg.get("ui_theme"))
     cfg["watchdog"] = v15_features.normalize_watchdog_config(cfg.get("watchdog") if isinstance(cfg.get("watchdog"), dict) else {})
@@ -1213,6 +1191,10 @@ def _wapi_result(resp: dict[str, Any], action: str = "request") -> dict[str, Any
     return {"ok": False, "error": err_str, "errcode": err, "resp": resp}
 
 
+class AtRefused(RuntimeError):
+    """The router answered, but refused this AT command."""
+
+
 class SuncommWapiClient:
     """Client for Suncomm O8 Ultra Vue SPA /wapi JSON RPC interface."""
 
@@ -1290,11 +1272,25 @@ class SuncommWapiClient:
             return resp
 
     def at_cmd(self, cmd: str, timeout: float = 15.0) -> str:
+        """Send a standard Quectel AT command through the stock web AT endpoint (lte.at_cmd)."""
         resp = self.call("lte", "at_cmd", param={"cmd": cmd.strip()}, mid=0, timeout=timeout)
+        err = resp.get("errcode", 0)
+        if err not in (0, "0", None):
+            detail = resp.get("errmsg") or resp.get("msg") or ""
+            msg = f"Suncomm /wapi AT command failed (errcode {err})"
+            if detail:
+                msg += f": {detail}"
+            raise AtRefused(msg)
         res = resp.get("result")
         if isinstance(res, dict):
             return str(res.get("result", ""))
         return str(res or "")
+
+    def _at_read(self, cmd, timeout=15.0):
+        try:
+            return self.at_cmd(cmd, timeout=timeout)
+        except AtRefused:
+            return ""
 
     def get_overview(self) -> dict[str, Any]:
         sys_info = (self.call("system", "get_info").get("result") or {})
@@ -1303,11 +1299,11 @@ class SuncommWapiClient:
         ntraf = (self.call("ntraffic", "get_total").get("result") or {})
 
         # Pull rich Quectel RM551E-GL telemetry via lte.at_cmd
-        qeng_raw = self.at_cmd('AT+QENG="servingcell"')
-        qca_raw = self.at_cmd("AT+QCAINFO")
-        qrsrp_raw = self.at_cmd("AT+QRSRP")
-        qtemp_raw = self.at_cmd("AT+QTEMP")
-        qgmr_raw = self.at_cmd("AT+QGMR")
+        qeng_raw = self._at_read('AT+QENG="servingcell"')
+        qca_raw = self._at_read("AT+QCAINFO")
+        qrsrp_raw = self._at_read("AT+QRSRP")
+        qtemp_raw = self._at_read("AT+QTEMP")
+        qgmr_raw = self._at_read("AT+QGMR")
 
         serving = parse_qeng_servingcell(qeng_raw)
         ca_list = parse_qcainfo(qca_raw)
@@ -1668,335 +1664,6 @@ class SuncommWapiClient:
     def delete_sms(self, index: int) -> dict[str, Any]:
         resp = self.call("lte", "del_sms", param={"index": int(index)}, mid=0)
         return _wapi_result(resp, "SMS delete")
-
-
-# ---------------------------------------------------------------------------
-# Transport 2: Direct SSH + Quectel AT Mode
-# ---------------------------------------------------------------------------
-
-class SuncommSshClient:
-    """Direct OpenWrt SSH + Quectel AT command client."""
-
-    def __init__(self, host: str, port: int = 22, user: str = "root", key_path: str = "", at_device: str = "auto"):
-        self.host = host.strip()
-        self.port = int(port or 22)
-        self.user = user.strip() or "root"
-        self.key_path = key_path.strip()
-        self.at_device = at_device.strip() or "auto"
-
-    def _run_ssh(self, remote_cmd: str, timeout: float = 15.0) -> str:
-        cmd = [
-            "ssh",
-            "-o", "BatchMode=yes",
-            "-o", "ConnectTimeout=6",
-            "-o", "StrictHostKeyChecking=accept-new",
-            "-p", str(self.port),
-        ]
-        if self.key_path:
-            cmd.extend(["-i", os.path.expanduser(self.key_path)])
-        cmd.append("--")
-        cmd.append(f"{self.user}@{self.host}")
-        cmd.append(remote_cmd)
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-        if proc.returncode != 0:
-            err = (proc.stderr or proc.stdout).strip()
-            raise RuntimeError(f"SSH command failed (rc={proc.returncode}): {err}")
-        return proc.stdout
-
-    def at_cmd(self, cmd: str, timeout: float = 18.0) -> str:
-        q_cmd = shlex.quote(cmd.strip())
-        dev = validate_at_device(self.at_device)
-        q_dev = shlex.quote("" if dev == "auto" else dev)
-        script = (
-            f"CMD={q_cmd}; DEV={q_dev}; "
-            "if [ -z \"$DEV\" ]; then "
-            "  for d in /dev/ttyUSB2 /dev/ttyUSB3 /dev/mhi_DUN /dev/ttyUSB1; do [ -e \"$d\" ] && DEV=\"$d\" && break; done; "
-            "fi; "
-            "if command -v sms_tool >/dev/null 2>&1 && [ -n \"$DEV\" ]; then sms_tool -d \"$DEV\" at \"$CMD\"; "
-            "elif command -v atcmd >/dev/null 2>&1; then atcmd \"$CMD\"; "
-            "elif [ -n \"$DEV\" ]; then printf '%s\\r\\n' \"$CMD\" > \"$DEV\" && head -n 25 \"$DEV\"; "
-            "else echo 'ERROR: No AT device or sms_tool found'; exit 1; fi"
-        )
-        return self._run_ssh(script, timeout=timeout)
-
-    def get_overview(self) -> dict[str, Any]:
-        qeng = parse_qeng_servingcell(self.at_cmd('AT+QENG="servingcell"'))
-        ca = parse_qcainfo(self.at_cmd("AT+QCAINFO"))
-        reconcile_serving_bandwidth(qeng, ca)
-        antennas = parse_qrsrp(self.at_cmd("AT+QRSRP"))
-        temps = parse_qtemp(self.at_cmd("AT+QTEMP"))
-        fw = parse_qgmr(self.at_cmd("AT+QGMR"))
-        sys_out = self._run_ssh(
-            "cat /proc/uptime; echo '---'; uname -r; echo '---'; "
-            "ip -4 -o addr show | grep -E 'rmnet|wwan|usb|eth' | head -n 4; echo '---'; "
-            "cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo 0"
-        )
-        parts = sys_out.split("---")
-        uptime_sec = int(float(parts[0].strip().split()[0])) if parts and parts[0].strip() else 0
-        kernel = parts[1].strip() if len(parts) > 1 else ""
-        wan_ip = ""
-        if len(parts) > 2:
-            m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)", parts[2])
-            if m:
-                wan_ip = m.group(1)
-        if len(parts) > 3:
-            soc_raw = _to_int(parts[3].strip(), 0)
-            if soc_raw and soc_raw > 1000:
-                temps["soc-mt7981"] = soc_raw // 1000
-
-        return {
-            "transport": "ssh",
-            "host": self.host,
-            "device": {
-                "model": "Suncomm O8 Ultra",
-                "modem": "Quectel RM551E-GL (SDX75)",
-                "firmware": fw,
-                "os_version": f"OpenWrt ({kernel})",
-                "imei": "",
-                "iccid": "",
-                "sim_slot": 1,
-                "uptime_sec": uptime_sec,
-                "cpu_pct": None,
-                "mem_pct": None,
-                "fan_target_c": None,
-            },
-            "wan": {"ipv4": wan_ip, "ipv6": "", "dns1": "", "dns2": "", "proto": "rmnet/ssh", "rx_bytes": None, "tx_bytes": None,
-                    "uptime_sec": None},
-            "serving": qeng,
-            "antennas": antennas,
-            "ca": ca,
-            "temps": temps,
-            "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
-        }
-
-    def get_aim_sample(self) -> dict[str, Any]:
-        qeng = parse_qeng_servingcell(self.at_cmd('AT+QENG="servingcell"', timeout=8.0))
-        antennas = parse_qrsrp(self.at_cmd("AT+QRSRP", timeout=8.0))
-        return {
-            "rat": qeng["rat"], "band": qeng["band"], "pci": qeng["pci"], "arfcn": qeng["arfcn"],
-            "rsrp": qeng["rsrp"], "rsrq": qeng["rsrq"], "sinr": qeng["sinr"], "antennas": antennas,
-            "ts": time.time(),
-        }
-
-    def radio_bounce(self) -> dict[str, Any]:
-        # A timeout or error from AT+CFUN=0 does not prove the radio stayed on,
-        # so ALWAYS continue to the AT+CFUN=1 recovery loop below.
-        cfun0_note = ""
-        try:
-            r0 = self.at_cmd("AT+CFUN=0")
-            if "ERROR" in r0.upper():
-                cfun0_note = f"AT+CFUN=0 reported an error: {r0.strip()}"
-        except Exception as exc:
-            r0 = f"ERROR: {exc}"
-            cfun0_note = f"AT+CFUN=0 timed out or failed: {str(exc)[:160]}"
-        time.sleep(2.0)
-        r1 = ""
-        last_err = ""
-        for attempt in range(3):
-            try:
-                r1 = self.at_cmd("AT+CFUN=1")
-                if "ERROR" not in r1.upper():
-                    break
-                last_err = r1.strip()
-            except Exception as exc:
-                last_err = str(exc)
-            if attempt < 2:
-                time.sleep(1.5)
-        cfun_q = ""
-        try:
-            cfun_q = self.at_cmd("AT+CFUN?").strip()
-        except Exception as exc:
-            cfun_q = f"ERROR: {exc}"
-        radio_on = ("+CFUN: 1" in cfun_q) or ("+CFUN:1" in cfun_q) or (
-            "ERROR" not in r1.upper() and "OK" in r1.upper() and "+CFUN: 0" not in cfun_q and "+CFUN:0" not in cfun_q
-        )
-        if not radio_on:
-            return {
-                "ok": False,
-                "error": (cfun0_note + "; " if cfun0_note else "") + f"Modem radio may still be OFF after AT+CFUN=0; AT+CFUN=1 recovery failed ({last_err or cfun_q}). Reboot the router or send AT+CFUN=1 manually.",
-                "cfun0": r0.strip(),
-                "cfun1": r1.strip(),
-                "cfun_check": cfun_q,
-            }
-        out: dict[str, Any] = {"ok": True, "cfun0": r0.strip(), "cfun1": r1.strip(), "cfun_check": cfun_q}
-        if cfun0_note:
-            out["note"] = cfun0_note + "; radio was brought back up and verified with AT+CFUN?."
-        return out
-
-    def reboot(self) -> dict[str, Any]:
-        self._run_ssh("reboot &", timeout=8.0)
-        return {"ok": True}
-
-    def get_bands(self) -> dict[str, Any]:
-        nr = parse_qnwprefcfg(self.at_cmd('AT+QNWPREFCFG="nr5g_band"'))
-        lte = parse_qnwprefcfg(self.at_cmd('AT+QNWPREFCFG="lte_band"'))
-        mp = parse_qnwprefcfg(self.at_cmd('AT+QNWPREFCFG="mode_pref"'))
-        return {
-            "nr5g_bands": nr.get("nr5g_band", []),
-            "nr5g_supported": NR5G_BANDS,
-            "lte_bands": lte.get("lte_band", []),
-            "lte_supported": LTE_BANDS,
-            "mode": mp.get("mode_pref", "AUTO"),
-            "perl": mp.get("mode_pref", "AUTO"),
-        }
-
-    def set_bands(self, nr5g_bands: list[int] | None = None, lte_bands: list[int] | None = None,
-                  perl: str | None = None) -> dict[str, Any]:
-        if nr5g_bands is not None and lte_bands is not None and len(nr5g_bands) == 0 and len(lte_bands) == 0:
-            raise ValueError("Select at least one 5G NR or LTE band before applying.")
-        res: dict[str, Any] = {"ok": True}
-        errors: list[str] = []
-        if nr5g_bands is not None:
-            out = self.at_cmd(f'AT+QNWPREFCFG="nr5g_band",{format_band_colon_str(nr5g_bands)}')
-            res["nr5g"] = out
-            if "ERROR" in out.upper():
-                errors.append(f"NR5G band AT error: {out.strip()}")
-        if lte_bands is not None:
-            out = self.at_cmd(f'AT+QNWPREFCFG="lte_band",{format_band_colon_str(lte_bands)}')
-            res["lte"] = out
-            if "ERROR" in out.upper():
-                errors.append(f"LTE band AT error: {out.strip()}")
-        if perl is not None:
-            mode_map = {"AUTO": "AUTO", "NR5G": "NR5G", "NR5G-SA": "NR5G", "NR5G-NSA": "LTE:NR5G", "LTE": "LTE"}
-            out = self.at_cmd(f'AT+QNWPREFCFG="mode_pref",{mode_map.get(perl, "AUTO")}')
-            res["mode"] = out
-            if "ERROR" in out.upper():
-                errors.append(f"Mode AT error: {out.strip()}")
-        if errors:
-            res["ok"] = False
-            res["error"] = "; ".join(errors)
-            return res
-        return _check_band_readback(self, res, nr5g_bands, lte_bands, perl, ssh_style=True)
-
-    def get_cell_lock(self) -> dict[str, Any]:
-        raw = self.at_cmd('AT+QNWLOCK="common/5g"')
-        enabled = False
-        pci = arfcn = band = None
-        m = re.search(r'"common/5g",(\d+),(\d+),(\d+),(\d+)', raw)
-        if m:
-            enabled = True
-            pci, arfcn, band = int(m.group(1)), int(m.group(2)), int(m.group(4))
-        return {
-            "nr5g": {"enabled": enabled, "arfcn": arfcn, "pci": pci, "band": band, "scs": "1"},
-            "lte": {"enabled": False, "arfcn": None, "pci": None, "band": None},
-            "neighbors": [],
-        }
-
-    def set_cell_lock(self, enable: bool, rat: str = "NR5G", arfcn: int = 0, pci: int = 0,
-                      band: int | None = None, scs: str = "1") -> dict[str, Any]:
-        rat_u = str(rat or "NR5G").upper()
-        if enable and not rat_u.startswith("NR"):
-            raise RuntimeError("LTE cell lock is not supported in SSH mode yet; use Web API mode")
-        scs_khz = {"0": 15, "1": 30, "2": 60, "3": 120}.get(str(scs), 30)
-        cmd = build_at_nr5g_lock_cmd(enable, pci=pci, arfcn=arfcn, scs=scs_khz, band=band or 41)
-        out = self.at_cmd(cmd)
-        if "ERROR" in out.upper():
-            return {"ok": False, "error": f"AT cell lock failed: {out.strip()}", "raw": out.strip()}
-        return {"ok": True, "raw": out.strip()}
-
-    def scan_neighbors(self) -> list[dict[str, Any]]:
-        return parse_qscan(self.at_cmd("AT+QSCAN=3", timeout=50.0))
-
-    def get_network(self) -> dict[str, Any]:
-        out = self._run_ssh(
-            "for p in /sys/class/net/eth* /sys/class/net/lan* /sys/class/net/wan*; do "
-            "  [ -d \"$p\" ] || continue; n=$(basename \"$p\"); "
-            "  s=$(cat \"$p/speed\" 2>/dev/null || echo -1); "
-            "  d=$(cat \"$p/duplex\" 2>/dev/null || echo unknown); "
-            "  c=$(cat \"$p/carrier\" 2>/dev/null || echo 0); "
-            "  echo \"PORT:$n:$s:$d:$c\"; "
-            "done; "
-            "uci get firewall.@defaults[0].flow_offloading 2>/dev/null || echo 0"
-        )
-        ports = []
-        offload_flag = False
-        for ln in out.splitlines():
-            if ln.startswith("PORT:"):
-                _, name, spd, dup, car = ln.split(":", 4)
-                link = car.strip() == "1"
-                spd_int = _to_int(spd, -1)
-                ports.append({
-                    "name": name,
-                    "role": "WAN" if "wan" in name else "LAN",
-                    "speed": f"{spd_int} Mbps" if link and spd_int and spd_int > 0 else None,
-                    "speed_kind": "live",
-                    "duplex": dup.title() if link else None,
-                    "link": link,
-                })
-            elif ln.strip() == "1":
-                offload_flag = True
-        return {
-            "ttl": {"enabled": None, "ttl": None, "ttlv6": None, "reapply": None, "time": None},
-            "ip_passthrough": {"enabled": None, "lan_ip": self.host},
-            "ports": ports,
-            "wan_mode_disabled": None,
-            "wan_proto": "ssh",
-            "offload": {"tcp_bbr": None, "xlat_464": None, "mtu": None, "roaming": None, "flow_offloading": offload_flag},
-            "fan_target_c": None,
-            "apns": [],
-            "current_apn": None,
-        }
-
-    def set_ttl(self, enabled: bool, ttl: int, ttlv6: int, reapply: bool = True, interval: int = 5) -> dict[str, Any]:
-        ttl_v = max(1, min(254, int(ttl)))
-        hl_v = max(1, min(254, int(ttlv6)))
-        if enabled:
-            cmd = (
-                f"nft add table inet suncomm_ttl 2>/dev/null || true; "
-                f"nft flush table inet suncomm_ttl 2>/dev/null || true; "
-                f"nft 'add chain inet suncomm_ttl postrouting {{ type filter hook postrouting priority 300; policy accept; }}'; "
-                f"nft 'add rule inet suncomm_ttl postrouting ip ttl set {ttl_v}'; "
-                f"nft 'add rule inet suncomm_ttl postrouting ip6 hoplimit set {hl_v}'"
-            )
-        else:
-            cmd = "nft delete table inet suncomm_ttl 2>/dev/null || true"
-        self._run_ssh(cmd)
-        return {"ok": True}
-
-    def set_ip_passthrough(self, enabled: bool) -> dict[str, Any]:
-        raise RuntimeError("Toggle IP Passthrough using Web API mode so OpenWrt bridge/VLAN hooks stay in sync.")
-
-    def set_port_mode(self, port_role: str) -> dict[str, Any]:
-        raise RuntimeError("Toggle 2.5G WAN/LAN role using Web API mode so Suncomm switch config stays in sync.")
-
-    def set_fan_temp(self, temp_c: int) -> dict[str, Any]:
-        raise RuntimeError("Fan target temperature is managed via Web API mode (lte.set_fan).")
-
-    def save_apn(self, action: str, data: dict[str, Any]) -> dict[str, Any]:
-        if action == "add":
-            apn = str(data.get("apn", "")).replace('"', "")
-            self.at_cmd(f'AT+CGDCONT=1,"IPV4V6","{apn}"')
-            return {"ok": True}
-        raise RuntimeError("Use Web API mode for full APN profile management.")
-
-    def get_devices(self) -> dict[str, Any]:
-        return {"ok": False, "devices": [], "reservations": [], "traffic_available": False,
-                "source": None, "transport": "ssh",
-                "error": "Connected devices are only available through the router web API (/wapi) in this version."}
-
-    # -- SIM slot (v1.2.2): only through the router web API -------------------
-    def simslot_get(self) -> dict[str, Any] | None:
-        raise RuntimeError("SIM slot settings are only available through the router web API (/wapi).")
-
-    def simslot_set(self, param: dict[str, Any]) -> dict[str, Any]:
-        raise RuntimeError("SIM slot settings are only available through the router web API (/wapi).")
-
-    def active_simslot(self) -> Any:
-        return None
-
-    def vpn_read_raw(self) -> dict[str, Any]:
-        raise RuntimeError("VPN settings are only available through the router web API (/wapi).")
-
-    def vpn_write_raw(self, param: dict[str, Any]) -> dict[str, Any]:
-        raise RuntimeError("VPN settings are only available through the router web API (/wapi).")
-
-    def get_sms(self) -> list[dict[str, Any]]:
-        self.at_cmd("AT+CMGF=1")
-        return parse_sms_text(self.at_cmd('AT+CMGL="ALL"'))
-
-    def delete_sms(self, index: int) -> dict[str, Any]:
-        out = self.at_cmd(f"AT+CMGD={int(index)}")
-        return {"ok": "OK" in out.upper()}
 
 
 # ---------------------------------------------------------------------------
@@ -2619,72 +2286,6 @@ def tcp_reachable(host: str, port: int = 80, timeout: float = 3.0) -> bool:
         return False
 
 
-class SshInspector:
-    """Runs fixed read-only or keep-reachable scripts on the Suncomm over SSH.
-
-    The stored admin password is passed to ssh through SSH_ASKPASS and the environment,
-    never on the command line, and is never logged.
-    """
-
-    def __init__(self, host: str, port: int = 22, user: str = "root", password: str = "", key_path: str = ""):
-        self.host = host
-        self.port = int(port or 22)
-        self.user = user or "root"
-        self._password = password or ""
-        self.key_path = key_path or ""
-
-    def run(self, script: str, timeout: float = 25.0) -> dict[str, Any]:
-        if not self._password and not self.key_path:
-            return {"status": "no_credentials", "output": ""}
-        if sys.platform == "win32" and self._password and not self.key_path:
-            return {"status": "error", "output": "", "detail": WINDOWS_PASSWORD_SSH_MSG}
-        env = dict(os.environ)
-        cmd = ["ssh", "-p", str(self.port), "-o", "ConnectTimeout=6",
-               "-o", "StrictHostKeyChecking=accept-new",
-               "-o", "NumberOfPasswordPrompts=1"]
-        askpass_path = None
-        try:
-            if self.key_path:
-                cmd += ["-i", os.path.expanduser(self.key_path), "-o", "BatchMode=yes",
-                        "-o", "PreferredAuthentications=publickey"]
-            else:
-                fd, askpass_path = tempfile.mkstemp(prefix="suncomm-askpass-", suffix=".sh")
-                with os.fdopen(fd, "w") as f:
-                    f.write('#!/bin/sh\nprintf "%s\\n" "$SUNCOMM_UI_ASKPASS"\n')
-                os.chmod(askpass_path, 0o700)
-                env["SUNCOMM_UI_ASKPASS"] = self._password
-                env["SSH_ASKPASS"] = askpass_path
-                env["SSH_ASKPASS_REQUIRE"] = "force"
-                env.setdefault("DISPLAY", ":0")
-                cmd += ["-o", "PreferredAuthentications=password,keyboard-interactive",
-                        "-o", "PubkeyAuthentication=no"]
-            cmd += ["--", f"{self.user}@{self.host}", "sh -s"]
-            try:
-                proc = subprocess.run(cmd, input=script, capture_output=True, text=True, timeout=timeout,
-                                      env=env, start_new_session=True)
-            except subprocess.TimeoutExpired:
-                return {"status": "error", "output": "", "detail": "SSH timed out."}
-            except OSError as exc:
-                return {"status": "error", "output": "", "detail": f"ssh could not be started: {exc.__class__.__name__}"}
-            if proc.returncode == 0:
-                return {"status": "ok", "output": proc.stdout}
-            err = (proc.stderr or "") + (proc.stdout or "")
-            low = err.lower()
-            if "permission denied" in low or "authentication fail" in low:
-                return {"status": "refused", "output": ""}
-            if any(x in low for x in ("connection refused", "timed out", "no route", "unreachable", "could not resolve")):
-                return {"status": "unreachable", "output": ""}
-            return {"status": "error", "output": proc.stdout,
-                    "detail": keepreach.redact_text(err.strip()[:300], [self._password])}
-        finally:
-            env.pop("SUNCOMM_UI_ASKPASS", None)
-            if askpass_path:
-                try:
-                    os.unlink(askpass_path)
-                except OSError:
-                    pass
-
-
 # ---- demo model of a Suncomm shell (mock only) -----------------------------
 
 DEMO_UCI_NETWORK = """network.loopback=interface
@@ -2712,7 +2313,7 @@ firewall.@zone[1].input='REJECT'
 
 
 class DemoSuncommShell:
-    """Very small model of the Suncomm over SSH for demo mode and tests.
+    """Very small model of the Suncomm shell for demo mode and tests.
 
     scenario: case_a | case_b | cant_tell | unrecognised | ssh_refused
     """
@@ -2965,7 +2566,7 @@ class SimController:
             "warn_auto_in_passthrough": bool(pt is True and d["mode"] == "auto"),
             "saved_automatic": saved_auto,
             "saved_at": (saved or {}).get("saved_at"),
-            "writable": not isinstance(c, SuncommSshClient),
+            "writable": True,
             "lock_sentence": SIM_LOCK_SENTENCE,
             "off_warning": SIM_OFF_WARNING,
         }
@@ -3074,6 +2675,13 @@ class SimController:
         return {"ok": True, "message": "SIM slot set back to automatic with the saved settings."}
 
 
+class _WebOnlyShell:
+    """Live stand-in: the app no longer opens a router shell."""
+
+    def run(self, script: str, timeout: float = 25.0) -> dict[str, Any]:
+        return {"status": "not_used", "output": "", "detail": KEEP_SHELL_WEB_ONLY_MSG}
+
+
 class KeepController:
     def __init__(self, app: Any, ssh_factory: Any = None, reach_fn: Any = None):
         self.app = app
@@ -3112,7 +2720,7 @@ class KeepController:
             net = c.get_network()
             enabled = (net.get("ip_passthrough") or {}).get("enabled")
             if enabled is None:
-                return None, "passthrough state is not available in this connection mode"
+                return None, "passthrough state could not be read from the router web API"
             return {"ipmode": "1" if enabled else "0"}, None
         except Exception as exc:
             return None, keepreach.redact_text(str(exc)[:200], self._secrets())
@@ -3134,9 +2742,7 @@ class KeepController:
             return self._ssh_factory()
         if self._mode() == "demo":
             return self._demo_shell()
-        cfg = self.app.cfg
-        return SshInspector(self._host(), int(cfg.get("ssh_port", 22)), cfg.get("ssh_user", "root"),
-                            cfg.get("password", ""), cfg.get("ssh_key", ""))
+        return _WebOnlyShell()
 
     def _mgmt_reachable(self) -> bool | None:
         if self._reach:
@@ -3265,9 +2871,8 @@ class KeepController:
         analysis = keepreach.analyse_probe(raw, err, reachable, ssh, self._mgmt()["mgmt_ip"])
         secs = ssh["sections"]
         plan = keepreach.plan_case_b(analysis.get("layout"), secs, self._mgmt()["mgmt_ip"]) if analysis.get("layout") else \
-            {"available": False, "reason": "SSH inspection did not run, so the layout is unknown: "
-             + {"refused": "SSH login was refused.", "unreachable": "SSH port did not answer.",
-                "no_credentials": "no stored admin password or SSH key."}.get(ssh["status"], "SSH failed."),
+            {"available": False, "reason": "Router-shell inspection did not run (" + str(ssh.get("status") or "unknown")
+             + "), so the layout is unknown. " + (ssh.get("detail") or KEEP_SHELL_WEB_ONLY_MSG),
              "changes": [], "already_applied": False}
         secrets_ = self._secrets()
         report = {
@@ -3288,7 +2893,7 @@ class KeepController:
     def _fresh_plan(self) -> tuple[dict[str, Any], dict[str, Any]]:
         ssh_res = self._ssh().run(keepreach.SSH_PROBE_SCRIPT)
         if ssh_res.get("status") != "ok":
-            return {"available": False, "reason": "SSH inspection did not run: " + str(ssh_res.get("status")),
+            return {"available": False, "reason": "Router-shell inspection did not run: " + str(ssh_res.get("status")),
                     "changes": [], "already_applied": False}, {}
         secs = keepreach.split_sections(ssh_res.get("output", ""))
         return keepreach.plan_case_b(keepreach.detect_layout(secs), secs, self._mgmt()["mgmt_ip"]), secs
@@ -3356,6 +2961,8 @@ class KeepController:
         if confirm is not True:
             return {"ok": False, "error": "Explicit confirmation is required."}
         res = self._ssh().run(keepreach.build_undo_script(self._mgmt()["mgmt_ip"]), timeout=40)
+        if res.get("status") == "not_used":
+            return {"ok": False, "error": KEEP_SHELL_WEB_ONLY_MSG}
         if res.get("status") != "ok" or "UNDONE" not in res.get("output", ""):
             return {"ok": False, "error": "Undo failed: " + str(res.get("status"))}
         _write_private_json(_keep_caseb_state_path(), {"undone_at": dt.datetime.now().isoformat(timespec="seconds")})
@@ -3390,7 +2997,6 @@ class SuncommApp:
             self.cfg["mode"] = "demo"
         self.demo = DemoModemClient()
         self._wapi: SuncommWapiClient | None = None
-        self._ssh: SuncommSshClient | None = None
         self._lock = threading.Lock()
         self.at_history: list[dict[str, Any]] = []
         self._last_hist_ts = 0.0
@@ -3504,7 +3110,6 @@ class SuncommApp:
                 self.cfg["host"] = host
                 self._save_cfg_preserving_forced_demo()
                 self._wapi = None
-                self._ssh = None
             if "ui_layout" not in body and "ui_theme" not in body:
                 out = self.get_ui_settings()
                 out["host"] = host
@@ -3540,6 +3145,8 @@ class SuncommApp:
         validated: dict[str, Any] = {}
         if "mode" in patch:
             m = str(patch["mode"] or "").strip().lower()
+            if m in _LEGACY_LIVE_MODES:
+                m = "wapi"
             if m not in _VALID_MODES:
                 raise ValueError(f"Invalid mode: {m}. Expected one of {_VALID_MODES}.")
             validated["mode"] = m
@@ -3547,16 +3154,8 @@ class SuncommApp:
             validated["host"] = validate_host(patch["host"])
         if "port" in patch:
             validated["port"] = validate_port(patch["port"], "port")
-        if "ssh_port" in patch:
-            validated["ssh_port"] = validate_port(patch["ssh_port"], "ssh_port")
-        if "ssh_user" in patch:
-            validated["ssh_user"] = validate_ssh_user(patch["ssh_user"])
-        if "at_device" in patch:
-            validated["at_device"] = validate_at_device(patch["at_device"])
         if "username" in patch:
             validated["username"] = str(patch["username"] or "root").strip() or "root"
-        if "ssh_key" in patch:
-            validated["ssh_key"] = str(patch["ssh_key"] or "").strip()
 
         with self._lock:
             old_host = self.cfg.get("host")
@@ -3583,7 +3182,6 @@ class SuncommApp:
                 self._persisted_mode = validated["mode"]
             self._save_cfg_preserving_forced_demo()
             self._wapi = None
-            self._ssh = None
             if self.cfg.get("mode") != old_mode:
                 self._sync_history_store()
             return redact_config(self.cfg)
@@ -3594,55 +3192,29 @@ class SuncommApp:
             # Demo answers use the configured Suncomm address, not a hardcoded one.
             self.demo.cfg_host = self.cfg.get("host", DEFAULT_HOST)
             return self.demo
-        if mode == "wapi":
-            if self._wapi is None:
-                self._wapi = SuncommWapiClient(
-                    host=self.cfg.get("host", DEFAULT_HOST),
-                    port=int(self.cfg.get("port", 80)),
-                    password=self.cfg.get("password", ""),
-                )
-            return self._wapi
-        if mode == "ssh":
-            if self._ssh is None:
-                self._ssh = SuncommSshClient(
-                    host=self.cfg.get("host", DEFAULT_HOST),
-                    port=int(self.cfg.get("ssh_port", 22)),
-                    user=self.cfg.get("ssh_user", "root"),
-                    key_path=self.cfg.get("ssh_key", ""),
-                    at_device=self.cfg.get("at_device", "auto"),
-                )
-            return self._ssh
-        # Auto mode: prefer WAPI if password set, else SSH
-        if self.cfg.get("password"):
-            if self._wapi is None:
-                self._wapi = SuncommWapiClient(
-                    host=self.cfg.get("host", DEFAULT_HOST),
-                    port=int(self.cfg.get("port", 80)),
-                    password=self.cfg.get("password", ""),
-                )
-            return self._wapi
-        if self._ssh is None:
-            self._ssh = SuncommSshClient(
+        if self._wapi is None:
+            self._wapi = SuncommWapiClient(
                 host=self.cfg.get("host", DEFAULT_HOST),
-                port=int(self.cfg.get("ssh_port", 22)),
-                user=self.cfg.get("ssh_user", "root"),
-                key_path=self.cfg.get("ssh_key", ""),
-                at_device=self.cfg.get("at_device", "auto"),
+                port=int(self.cfg.get("port", 80)),
+                password=self.cfg.get("password", ""),
             )
-        return self._ssh
+        return self._wapi
 
     def test_connection(self) -> dict[str, Any]:
         mode = self.cfg.get("mode", "demo")
         if mode == "demo":
             return {"ok": True, "mode": "demo", "message": "Demo simulator active (RM551E-GL 5G SA 3CC)."}
+        if not self.cfg.get("password"):
+            raise RuntimeError("Suncomm web password is not configured. Enter the router web password on the Connection page.")
         client = self.get_client()
-        if isinstance(client, SuncommWapiClient):
-            client.sid = ZERO_SID
-            client.login()
+        client.sid = ZERO_SID
+        client.login()
+        try:
             fw = parse_qgmr(client.at_cmd("AT+QGMR", timeout=10.0))
-            return {"ok": True, "mode": "wapi", "message": f"Connected via Suncomm /wapi ({fw or 'RM551E-GL'})."}
-        fw = parse_qgmr(client.at_cmd("AT+QGMR", timeout=10.0))
-        return {"ok": True, "mode": "ssh", "message": f"Connected via SSH + AT ({fw or 'OpenWrt'})."}
+        except AtRefused:
+            return {"ok": True, "mode": "wapi",
+                    "message": "Connected. The router refused the modem firmware query, so AT features may be limited."}
+        return {"ok": True, "mode": "wapi", "message": f"Connected via Suncomm /wapi ({fw or 'RM551E-GL'})."}
 
     def build_snapshot(self) -> dict[str, Any]:
         c = self.get_client()

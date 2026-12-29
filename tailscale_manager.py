@@ -2,18 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tailscale manager for Suncomm Control Center.
 
-Runs only standard OpenWrt / Tailscale CLI commands on the Suncomm over SSH
-(uname, df, nslookup/wget, opkg, /etc/init.d/tailscale, tailscale ...).
-No firmware binaries are read or modified.
+Demo mode still runs the guarded Tailscale flow against an in-memory router.
+Live mode talks to the Suncomm only through the web API (/wapi). Tailscale
+install and join need a router shell, which this app no longer uses.
 
 Safety rules:
 - Preflight (architecture, /overlay free space, control-plane reachability) runs
   before every install and every join.
 - Install is blocked when /overlay has less than 25 MB free, so the flash is
   never filled and the router cannot be soft-bricked by the package.
-- A Tailscale auth key is validated, sent to the router over the encrypted SSH
-  session on stdin (never on a command line), never logged, never written to
-  settings or disk on this computer, and never returned in any API response.
+- A Tailscale auth key is validated, never logged, never written to settings
+  or disk on this computer, and never returned in any API response.
 """
 from __future__ import annotations
 
@@ -252,15 +251,17 @@ class DemoTailscaleRouter:
         self.pending_url = ""
 
 
-class SshRunner:
-    """Adapter: sends a script over SSH with SshInspector; an optional secret is appended
-    to the script on stdin as a quoted assignment, never placed on a command line."""
+LIVE_WEB_ONLY_MSG = (
+    "Live Tailscale management needs a router shell, which this app no longer uses. "
+    "Connect with the web password for the other pages. Demo mode still shows the guarded Tailscale flow."
+)
 
-    def __init__(self, inspector: Any):
-        self.inspector = inspector
+
+class UnavailableRunner:
+    """Live Tailscale cannot run without a router shell. SSH is not used."""
 
     def run(self, script: str, timeout: float = 25.0, stdin_secret: str | None = None) -> dict[str, Any]:
-        return self.inspector.run(script, timeout=timeout)
+        return {"status": "not_used", "output": "", "detail": LIVE_WEB_ONLY_MSG}
 
 
 class TailscaleManager:
@@ -285,11 +286,7 @@ class TailscaleManager:
             return self._ssh_factory()
         if self.is_demo():
             return self.demo
-        import suncomm_ui as ui  # local import avoids a cycle at module load
-        cfg = self.app.cfg
-        host = str(cfg.get("host") or "192.168.88.1")
-        return SshRunner(ui.SshInspector(host, int(cfg.get("ssh_port", 22)), cfg.get("ssh_user", "root"),
-                                         cfg.get("password", ""), cfg.get("ssh_key", "")))
+        return UnavailableRunner()
 
     def passthrough_on(self) -> bool | None:
         try:
@@ -300,9 +297,10 @@ class TailscaleManager:
     def _probe(self) -> dict[str, Any]:
         res = self._runner().run(PROBE_SCRIPT, timeout=30)
         if res.get("status") != "ok":
-            reason = {"no_credentials": "No stored router password or SSH key. Add one on the Connection page.",
-                      "refused": "SSH login was refused.",
-                      "unreachable": "The router could not be reached over SSH."}.get(res.get("status"), "SSH failed.")
+            reason = {"no_credentials": "No stored router password.",
+                      "refused": "The router shell was refused.",
+                      "unreachable": "The router could not be reached.",
+                      "not_used": LIVE_WEB_ONLY_MSG}.get(res.get("status"), res.get("detail") or "Router inspection failed.")
             return {"ssh_ok": False, "ssh_detail": reason}
         sec = _sections(res.get("output", ""))
         status: dict[str, Any] = {}
@@ -340,7 +338,7 @@ class TailscaleManager:
             for cid, label in (("arch", "Architecture"), ("flash", "Flash / overlay free space"),
                                ("ram", "RAM / /tmp free space"), ("tun", "Kernel TUN device (/dev/net/tun)"),
                                ("internet", "Internet / Tailscale control plane")):
-                checks.append({"id": cid, "label": label, "state": "unknown", "detail": p.get("ssh_detail", "SSH unavailable.")})
+                checks.append({"id": cid, "label": label, "state": "unknown", "detail": p.get("ssh_detail", LIVE_WEB_ONLY_MSG)})
             install_allowed = False
             join_allowed = False
         else:
@@ -503,8 +501,8 @@ class TailscaleManager:
         runner = self._runner()
         flag_s = " ".join(shlex.quote(f) for f in flags)
         if method == "auth_key":
-            # The key travels only inside the SSH stdin stream, is written to a root-only
-            # tmpfs file on the router, used via file:, and removed immediately.
+            # The key is written to a root-only tmpfs file on the demo router,
+            # used via file:, and removed immediately.
             script = ("umask 077\n"
                       "trap 'rm -f /tmp/suncomm-ts-authkey' EXIT HUP INT TERM\n"
                       "TS_KEY=" + shlex.quote(key) + "\n"
