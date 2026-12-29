@@ -24,9 +24,7 @@ Release notes are in [CHANGELOG.md](CHANGELOG.md).
 
 The app talks to the Suncomm only through the HTTP `/wapi` JSON RPC. Firmware 9.9.8 does not start SSH by default. This app doesn't need it.
 
-Five layouts are available: Classic, Merlin, GL.iNet, Signal Wall, and LuCI. LuCI arrived in v1.5. Dark and light mode are available.
-
-- **LuCI:** a technical, minimal layout inspired by OpenWrt's LuCI.
+Five layouts are available: Classic, Merlin, GL.iNet, Signal Wall, and LuCI, a technical, minimal layout inspired by OpenWrt's LuCI. Dark and light mode are available.
 
 The Connectivity Watchdog is *(preview only, not active)*.
 
@@ -36,7 +34,7 @@ Tested on one Suncomm O8 Ultra with a Quectel RM551E-GL on T-Mobile; other model
 
 Not yet proven on a real router: turning passthrough on or off from this app, the optional backup-address change (Case B), and a real VPN connection. Try those only when you can reach the router in person.
 
-Live Case B Undo is gone too. Anyone who applied Case B with an older version should undo Case B with that older version BEFORE updating to 9.9.8.
+This version can no longer undo the backup-address change (Case B), so anyone who applied it with an older version should undo it with that older version BEFORE updating the router to 9.9.8.
 
 ## Safety notes
 
@@ -107,18 +105,18 @@ On Windows, run `install.ps1` instead of `./install.sh`. Demo mode from source: 
 
 ## Reporting a problem
 
-Open an issue at https://github.com/jameslapc/liberalis-control-center/issues. Do not paste router passwords, IMEI, ICCID, phone numbers, or a Raw Snapshot JSON file into a public issue.
+Open an issue at [GitHub Issues](https://github.com/jameslapc/liberalis-control-center/issues). Do not paste router passwords, IMEI, ICCID, phone numbers, or a Raw Snapshot JSON file into a public issue.
 
 ## Credits
-
-The passthrough idea was inspired by QModem by FUjr (https://github.com/FUjr/QModem), pointed out via ElReyDeHotspot / Chester Tech Repairs (https://github.com/ElReyDeHotspot/LettucePi-K45). No code from either was used.
-
-The Exo 2 font is bundled under the SIL Open Font License (see static/fonts/OFL.txt).
 
 Created and directed by jameslapc.
 Code written with Grok (xAI). Code review and security testing with Claude (Anthropic).
 
 This is an independent project. It is not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic.
+
+The passthrough idea was inspired by QModem by FUjr ([QModem](https://github.com/FUjr/QModem)), pointed out via ElReyDeHotspot / Chester Tech Repairs ([LettucePi-K45](https://github.com/ElReyDeHotspot/LettucePi-K45)). No code from either was used.
+
+The Exo 2 font is bundled under the SIL Open Font License (see static/fonts/OFL.txt).
 
 ## License
 
