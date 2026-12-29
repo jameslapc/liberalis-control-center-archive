@@ -216,13 +216,13 @@ class TestLiveKeepWithoutSsh(unittest.TestCase):
             setattr(ui, n, v)
         self.tmp.cleanup()
 
-    def test_live_keep_probe_does_not_ssh(self):
+    def test_live_keep_probe_does_not_use_shell(self):
         kc = ui.KeepController(self.app, reach_fn=lambda h: True)
         fake = ui.SuncommWapiClient("192.168.88.1", password="web-secret")
         fake.call = lambda *a, **kw: {"errcode": 0, "result": {"ipmode": "1"}}
         with mock.patch.object(kc, "_client", return_value=fake):
             report = kc.probe()["report"]
-        self.assertEqual(report["analysis"]["ssh_status"], "not_used")
+        self.assertEqual(report["analysis"]["shell_status"], "not_used")
         self.assertEqual(report["analysis"]["case"], "A")
         self.assertFalse(report["case_b_plan"]["available"])
         self.assertIn("not_used", report["case_b_plan"]["reason"])

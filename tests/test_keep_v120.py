@@ -39,7 +39,7 @@ OPENWRT_SECTIONS_A = {
 OPENWRT_SECTIONS_B = dict(OPENWRT_SECTIONS_A, addrs="5: br-lan    inet 100.64.0.7/24 scope global br-lan")
 
 
-class FakeSsh:
+class FakeShell:
     def __init__(self, status="ok", sections=None):
         self.status = status
         self.sections = sections or {}
@@ -105,7 +105,7 @@ class TestProbeCasesV120(KeepBase):
         a = keepreach.analyse_probe(None, "unreachable", None, {"status": "unreachable"})
         self.assertEqual(a["case"], "cant_tell")
 
-    def test_case_a_from_reachability_without_ssh(self):
+    def test_case_a_from_reachability_without_shell(self):
         a = keepreach.analyse_probe({"ipmode": "1"}, None, True, {"status": "refused"})
         self.assertEqual(a["case"], "A")
 
@@ -118,10 +118,10 @@ class TestProbeCasesV120(KeepBase):
         pv = ui.KeepController(self.app).case_b_preview()
         self.assertFalse(pv["available"])
 
-    def test_ssh_refused(self):
-        self.scenario("ssh_refused")
+    def test_shell_refused(self):
+        self.scenario("shell_refused")
         rep = ui.KeepController(self.app).probe()["report"]
-        self.assertEqual(rep["analysis"]["ssh_status"], "refused")
+        self.assertEqual(rep["analysis"]["shell_status"], "refused")
         self.assertFalse(rep["case_b_plan"]["available"])
         self.assertIn("refused", rep["case_b_plan"]["reason"])
 
@@ -132,9 +132,9 @@ class TestProbeCasesV120(KeepBase):
         self.assertEqual((shell.network, shell.firewall), before)
         self.assertEqual(set(shell.commands), {"probe"})
 
-    def test_ssh_probe_script_only_reads(self):
+    def test_keep_probe_script_only_reads(self):
         for bad in ("uci set", "uci commit", "uci delete", "reboot", "ifup", "ifdown", "reload", ">/etc"):
-            self.assertNotIn(bad, keepreach.SSH_PROBE_SCRIPT)
+            self.assertNotIn(bad, keepreach.KEEP_PROBE_SCRIPT)
 
 
 class TestPassthroughPreflightV120(KeepBase):
@@ -276,9 +276,9 @@ class TestRedactionV120(KeepBase):
         secs = dict(OPENWRT_SECTIONS_A)
         secs["uci_network"] += f"network.wan.password='{DUMMY_PASSWORD}'\n"
         secs["model"] = f"serial {FAKE_MAC} imei {FAKE_IMEI} ip {FAKE_PUBLIC_V4}"
-        fake = FakeSsh("ok", secs)
+        fake = FakeShell("ok", secs)
         self.app.cfg["password"] = DUMMY_PASSWORD
-        kc = ui.KeepController(self.app, ssh_factory=lambda: fake, reach_fn=lambda h: True)
+        kc = ui.KeepController(self.app, shell_factory=lambda: fake, reach_fn=lambda h: True)
         kc.read_ipmode = lambda: ({"ipmode": "0", "imei": FAKE_IMEI}, None)
         rep = kc.probe()["report"]
         blob = json.dumps(rep) + ui.KEEP_REPORT_PATH.read_text()

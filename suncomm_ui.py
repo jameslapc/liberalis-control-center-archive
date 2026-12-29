@@ -1115,16 +1115,12 @@ def _band_set(values: Any) -> set[int] | None:
     return out
 
 
-def _norm_perl(value: Any, ssh_style: bool = False) -> str:
-    v = str(value or "").strip().upper().replace(" ", "")
-    if ssh_style:
-        # AT+QNWPREFCFG="mode_pref" reports e.g. "NR5G", "LTE:NR5G", "LTE", "AUTO".
-        v = {"NR5G-SA": "NR5G", "NR5G-NSA": "LTE:NR5G", "NR5G:LTE": "LTE:NR5G"}.get(v, v)
-    return v
+def _norm_perl(value: Any) -> str:
+    return str(value or "").strip().upper().replace(" ", "")
 
 
 def _check_band_readback(client: Any, res: dict[str, Any], nr5g_bands: list[int] | None,
-                         lte_bands: list[int] | None, perl: str | None, ssh_style: bool = False) -> dict[str, Any]:
+                         lte_bands: list[int] | None, perl: str | None) -> dict[str, Any]:
     """Read the bands/mode back after a write and compare with what was requested.
 
     Mismatch -> ok False with an explanation of what the router stayed on.
@@ -1164,7 +1160,7 @@ def _check_band_readback(client: Any, res: dict[str, Any], nr5g_bands: list[int]
             res["warning"] = "Band/mode update was sent, not confirmed: the readback did not include the network mode."
             res["error"] = res["warning"]
             return res
-        if _norm_perl(perl, ssh_style) != _norm_perl(got_p, ssh_style):
+        if _norm_perl(perl) != _norm_perl(got_p):
             diffs.append(f"network mode: requested {perl}, router stayed on {got_p}")
     if diffs:
         res["ok"] = False
@@ -2313,7 +2309,7 @@ firewall.@zone[1].input='REJECT'
 class DemoSuncommShell:
     """Very small model of the Suncomm shell for demo mode and tests.
 
-    scenario: case_a | case_b | cant_tell | unrecognised | ssh_refused
+    scenario: case_a | case_b | cant_tell | unrecognised | shell_refused
     """
 
     def __init__(self, scenario: str = "cant_tell", mgmt_ip: str = keepreach.MGMT_DEFAULT_IP):
@@ -2351,7 +2347,7 @@ class DemoSuncommShell:
 
     def run(self, script: str, timeout: float = 25.0) -> dict[str, Any]:
         self.commands.append("probe" if "===board" in script else "script")
-        if self.scenario == "ssh_refused":
+        if self.scenario == "shell_refused":
             return {"status": "refused", "output": ""}
         if "===board" in script:
             secs = self._sections()
@@ -2681,9 +2677,9 @@ class _WebOnlyShell:
 
 
 class KeepController:
-    def __init__(self, app: Any, ssh_factory: Any = None, reach_fn: Any = None):
+    def __init__(self, app: Any, shell_factory: Any = None, reach_fn: Any = None):
         self.app = app
-        self._ssh_factory = ssh_factory
+        self._shell_factory = shell_factory
         self._reach = reach_fn
 
     # -- helpers -------------------------------------------------------------
@@ -2735,9 +2731,9 @@ class KeepController:
             self.app._keep_demo_shell = shell
         return shell
 
-    def _ssh(self) -> Any:
-        if self._ssh_factory:
-            return self._ssh_factory()
+    def _shell(self) -> Any:
+        if self._shell_factory:
+            return self._shell_factory()
         if self._mode() == "demo":
             return self._demo_shell()
         return _WebOnlyShell()
@@ -2863,14 +2859,14 @@ class KeepController:
     def probe(self) -> dict[str, Any]:
         raw, err = self.read_ipmode()
         reachable = self._mgmt_reachable()
-        ssh_res = self._ssh().run(keepreach.SSH_PROBE_SCRIPT)
-        ssh = {"status": ssh_res.get("status", "error"), "detail": ssh_res.get("detail", ""),
-               "sections": keepreach.split_sections(ssh_res.get("output", "")) if ssh_res.get("status") == "ok" else {}}
-        analysis = keepreach.analyse_probe(raw, err, reachable, ssh, self._mgmt()["mgmt_ip"])
-        secs = ssh["sections"]
+        shell_res = self._shell().run(keepreach.KEEP_PROBE_SCRIPT)
+        shell = {"status": shell_res.get("status", "error"), "detail": shell_res.get("detail", ""),
+                 "sections": keepreach.split_sections(shell_res.get("output", "")) if shell_res.get("status") == "ok" else {}}
+        analysis = keepreach.analyse_probe(raw, err, reachable, shell, self._mgmt()["mgmt_ip"])
+        secs = shell["sections"]
         plan = keepreach.plan_case_b(analysis.get("layout"), secs, self._mgmt()["mgmt_ip"]) if analysis.get("layout") else \
-            {"available": False, "reason": "Router-shell inspection did not run (" + str(ssh.get("status") or "unknown")
-             + "), so the layout is unknown. " + (ssh.get("detail") or KEEP_SHELL_WEB_ONLY_MSG),
+            {"available": False, "reason": "Router-shell inspection did not run (" + str(shell.get("status") or "unknown")
+             + "), so the layout is unknown. " + (shell.get("detail") or KEEP_SHELL_WEB_ONLY_MSG),
              "changes": [], "already_applied": False}
         secrets_ = self._secrets()
         report = {
@@ -2880,7 +2876,7 @@ class KeepController:
             "get_ipmode": keepreach.redact_obj(raw, secrets_) if raw else None,
             "mgmt_reachable": reachable,
             "analysis": analysis,
-            "ssh_sections": {k: keepreach.redact_text(v, secrets_) for k, v in secs.items()},
+            "shell_sections": {k: keepreach.redact_text(v, secrets_) for k, v in secs.items()},
             "case_b_plan": plan,
         }
         report = keepreach.redact_obj(report, secrets_)
@@ -2889,11 +2885,11 @@ class KeepController:
 
     # -- case B ----------------------------------------------------------------
     def _fresh_plan(self) -> tuple[dict[str, Any], dict[str, Any]]:
-        ssh_res = self._ssh().run(keepreach.SSH_PROBE_SCRIPT)
-        if ssh_res.get("status") != "ok":
-            return {"available": False, "reason": "Router-shell inspection did not run: " + str(ssh_res.get("status")),
+        shell_res = self._shell().run(keepreach.KEEP_PROBE_SCRIPT)
+        if shell_res.get("status") != "ok":
+            return {"available": False, "reason": "Router-shell inspection did not run: " + str(shell_res.get("status")),
                     "changes": [], "already_applied": False}, {}
-        secs = keepreach.split_sections(ssh_res.get("output", ""))
+        secs = keepreach.split_sections(shell_res.get("output", ""))
         return keepreach.plan_case_b(keepreach.detect_layout(secs), secs, self._mgmt()["mgmt_ip"]), secs
 
     def case_b_preview(self, rollback_seconds: Any = keepreach.ROLLBACK_SECONDS_DEFAULT) -> dict[str, Any]:
@@ -2928,7 +2924,7 @@ class KeepController:
             return {"ok": True, "changed": False, "message": "Already applied; nothing to change."}
         # v1.2.2: runtime-only address. Nothing is committed to uci until 192.168.88.1 is confirmed reachable.
         script = keepreach.build_case_b_apply_script(plan, pend["rollback"])
-        res = self._ssh().run(script, timeout=40)
+        res = self._shell().run(script, timeout=40)
         if res.get("status") != "ok" or "APPLIED" not in res.get("output", ""):
             return {"ok": False, "error": "Apply failed: " + str(res.get("status")) + " " + str(res.get("detail", ""))}
         deadline = time.time() + min(pend["rollback"] - 20, 60)
@@ -2941,7 +2937,7 @@ class KeepController:
         state = {"applied_at": dt.datetime.now().isoformat(timespec="seconds"), "rollback_seconds": pend["rollback"],
                  "runtime_only": True}
         if answered:
-            cres = self._ssh().run(keepreach.build_case_b_commit_script(plan))
+            cres = self._shell().run(keepreach.build_case_b_commit_script(plan))
             confirmed = cres.get("status") == "ok" and "CONFIRMED" in cres.get("output", "")
             state.update({"confirmed": confirmed, "mgmt_answered": True, "committed": confirmed})
             _write_private_json(_keep_caseb_state_path(), state)
@@ -2949,7 +2945,7 @@ class KeepController:
             return {"ok": True, "changed": True, "confirmed": confirmed,
                     "message": f"Applied and confirmed: {mgmt} answers, and the address is now saved." if confirmed else
                     f"{mgmt} answers, but saving the address failed; it stays only until the next reboot or rollback."}
-        self._ssh().run(keepreach.build_case_b_rollback_script(plan))
+        self._shell().run(keepreach.build_case_b_rollback_script(plan))
         state.update({"confirmed": False, "mgmt_answered": False, "committed": False})
         _write_private_json(_keep_caseb_state_path(), state)
         return {"ok": True, "changed": True, "confirmed": False,
@@ -2958,7 +2954,7 @@ class KeepController:
     def case_b_undo(self, confirm: bool) -> dict[str, Any]:
         if confirm is not True:
             return {"ok": False, "error": "Explicit confirmation is required."}
-        res = self._ssh().run(keepreach.build_undo_script(self._mgmt()["mgmt_ip"]), timeout=40)
+        res = self._shell().run(keepreach.build_undo_script(self._mgmt()["mgmt_ip"]), timeout=40)
         if res.get("status") == "not_used":
             return {"ok": False, "error": KEEP_SHELL_WEB_ONLY_MSG}
         if res.get("status") != "ok" or "UNDONE" not in res.get("output", ""):
@@ -3480,7 +3476,7 @@ def _dispatch_post(app: "SuncommApp", path: str, body: dict[str, Any]) -> ApiRep
             if app.cfg.get("mode") != "demo":
                 return _reply({"ok": False, "error": "Demo scenarios exist only in demo mode."}, status=400)
             sc = str(body.get("scenario", ""))
-            if sc not in ("case_a", "case_b", "cant_tell", "unrecognised", "ssh_refused"):
+            if sc not in ("case_a", "case_b", "cant_tell", "unrecognised", "shell_refused"):
                 return _reply({"ok": False, "error": "Unknown demo scenario."}, status=400)
             app.keep_demo_scenario = sc
             app._keep_demo_shell = DemoSuncommShell(sc)

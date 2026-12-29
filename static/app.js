@@ -1540,7 +1540,7 @@
     const recovery = '<ol class="small">' + s.recovery_steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol>';
     box.innerHTML =
       '<div class="section-gap">' +
-      (s.mode === 'demo' ? '<div class="row"><span class="badge warn">Example data (demo mode)</span><label class="small muted">Demo scenario <select id="keepScenario" data-current="' + (on === true ? 'case_a' : 'cant_tell') + '"><option value="cant_tell">Passthrough off (can\'t tell)</option><option value="case_a">Case A</option><option value="case_b">Case B</option><option value="unrecognised">Unrecognised layout</option><option value="ssh_refused">SSH refused</option></select></label></div>' : '') +
+      (s.mode === 'demo' ? '<div class="row"><span class="badge warn">Example data (demo mode)</span><label class="small muted">Demo scenario <select id="keepScenario" data-current="' + (on === true ? 'case_a' : 'cant_tell') + '"><option value="cant_tell">Passthrough off (can\'t tell)</option><option value="case_a">Case A</option><option value="case_b">Case B</option><option value="unrecognised">Unrecognised layout</option><option value="shell_refused">Shell refused</option></select></label></div>' : '') +
       '<div class="grid grid-2">' +
         '<div class="card"><div class="card-head"><div class="card-title"><svg><use href="#i-link"/></svg>IP Passthrough</div>' + stateBadge + '</div>' +
           '<div class="kv"><span>Passthrough (lte.get_ipmode)</span><span class="mono">' + (s.ipmode === null ? kv(null) : esc(s.ipmode)) + '</span></div>' +
@@ -1801,7 +1801,7 @@
         '<div class="kv"><span>LAN device</span><span class="mono">' + kv(lay.lan_device) + '</span></div>' +
         '<div class="kv"><span>LAN firewall zone</span><span class="mono">' + kv(lay.lan_zone) + '</span></div>' : '') +
       ((a.addresses || []).length ? '<div class="table-wrap"><table><thead><tr><th>Interface</th><th>IPv4 address</th></tr></thead><tbody>' + a.addresses.map(x => '<tr><td class="mono">' + esc(x.iface) + '</td><td class="mono">' + esc(x.addr + '/' + x.prefix) + '</td></tr>').join('') + '</tbody></table></div>' : '') +
-      '<details><summary class="small">Redacted raw readings</summary><pre class="code-block">' + esc(JSON.stringify({ get_ipmode: rep.get_ipmode, ssh: rep.ssh_sections }, null, 2)) + '</pre></details>';
+      '<details><summary class="small">Redacted raw readings</summary><pre class="code-block">' + esc(JSON.stringify({ get_ipmode: rep.get_ipmode, shell: rep.shell_sections }, null, 2)) + '</pre></details>';
   }
 
   function renderCaseBHtml(rep) {
