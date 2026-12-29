@@ -1,15 +1,17 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""dmgbuild settings for a headless, styled Suncomm Control Center disk image."""
+"""dmgbuild settings for a headless, styled Suncomm Control Center disk image.
+
+dmgbuild loads this file with exec(), so module path globals are unavailable.
+Paths come from the environment that packaging/build.py sets.
+"""
 from __future__ import annotations
 
 import os
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
 APP_NAME = "Suncomm Control Center.app"
 
-application = os.environ.get("SUNCOMM_DMG_APP", str(ROOT / "dist" / "dmg-stage" / APP_NAME))
+application = os.environ["SUNCOMM_DMG_APP"]
 appname = APP_NAME
 
 format = "UDZO"
@@ -22,14 +24,8 @@ for extra in os.environ.get("SUNCOMM_DMG_EXTRAS", "").split(os.pathsep):
         files.append(extra)
 symlinks = {"Applications": "/Applications"}
 
-icon = os.environ.get(
-    "SUNCOMM_DMG_VOLUME_ICON",
-    str(ROOT / "packaging" / "icons" / "suncomm-control-center.icns"),
-)
-background = os.environ.get(
-    "SUNCOMM_DMG_BACKGROUND",
-    str(ROOT / "packaging" / "macos" / "dmg-background.tiff"),
-)
+icon = os.environ["SUNCOMM_DMG_VOLUME_ICON"]
+background = os.environ["SUNCOMM_DMG_BACKGROUND"]
 
 # Window size is in points and matches the 660x400 background plus title bar.
 window_rect = ((200, 120), (660, 428))

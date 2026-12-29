@@ -129,6 +129,8 @@ class TestIconAssets(unittest.TestCase):
         self.assertIn("hide_extensions = []", settings)
         self.assertIn("icon_locations", settings)
         self.assertIn("Applications", settings)
+        self.assertNotIn("Path(__file__)", settings)
+        self.assertIn("SUNCOMM_DMG_APP", settings)
 
 
 if __name__ == "__main__":
