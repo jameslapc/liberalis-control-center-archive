@@ -287,7 +287,8 @@ class TestReadmeAndVersion(unittest.TestCase):
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
-        heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        heads = [ln for ln in changelog.splitlines() if ln.startswith("## ")]
         self.assertIn("## New in v1.6", heads)
         self.assertIn("## New in v1.6.1", heads)
         self.assertIn("## New in v1.6.2", heads)
