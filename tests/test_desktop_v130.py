@@ -287,7 +287,7 @@ class TestBrandingAndPages(unittest.TestCase):
         html = (STATIC / "index.html").read_text()
         nav = html.split('<nav class="nav" id="nav">', 1)[1].split("</nav>", 1)[0]
         keys = re.findall(r'data-view="(\w+)".*?<kbd>(\d)</kbd>', nav)
-        self.assertEqual([k for _, k in keys], [str(i) for i in range(1, 9)] + ["0"])
+        self.assertEqual([k for _, k in keys], [str((i + 1) % 10) for i in range(len(keys))])  # same rule as the key handler in app.js
         self.assertEqual([v for v, _ in keys], ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "console", "connection"])
         js = (STATIC / "app.js").read_text()
         self.assertIn('$$("#nav a").map(a => a.dataset.view)', js)
