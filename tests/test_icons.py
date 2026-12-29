@@ -173,6 +173,7 @@ class TestIconAssets(unittest.TestCase):
         self.assertIn("window_rect = ((200, 120), (660, 432))", settings)
         self.assertIn("(160, 200)", settings)
         self.assertIn("(500, 200)", settings)
+        self.assertIn("hide = extra_names", settings)
         maker = (ROOT / "packaging" / "make_icons.py").read_text(encoding="utf-8")
         self.assertIn("DMG_BG = (0x76, 0x76, 0x78)", maker)
         self.assertNotIn("Soft watermark", maker)

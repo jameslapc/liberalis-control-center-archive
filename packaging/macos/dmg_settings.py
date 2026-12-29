@@ -19,10 +19,15 @@ filesystem = "HFS+"
 compression_level = 9
 
 files = [application]
+extra_names = []
 for extra in os.environ.get("SUNCOMM_DMG_EXTRAS", "").split(os.pathsep):
     if extra:
         files.append(extra)
+        extra_names.append(os.path.basename(extra))
 symlinks = {"Applications": "/Applications"}
+# Notice files stay on the volume, but Finder lays out every visible item.
+# Leaving them visible puts icons below the background and forces a scrollbar.
+hide = extra_names
 
 icon = os.environ["SUNCOMM_DMG_VOLUME_ICON"]
 background = os.environ["SUNCOMM_DMG_BACKGROUND"]

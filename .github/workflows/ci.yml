@@ -262,6 +262,13 @@ jobs:
           test -e /tmp/scc-dmg/.VolumeIcon.icns
           # dmgbuild stores a TIFF background as .background.tiff at the volume root.
           test -f /tmp/scc-dmg/.background.tiff
+          # Notice files remain on the volume, but must stay out of the icon view.
+          for hidden in LICENSE OFL.txt THIRD_PARTY_NOTICES.txt README.txt; do
+            test -f "/tmp/scc-dmg/$hidden"
+            flags=$(GetFileInfo -a "/tmp/scc-dmg/$hidden")
+            echo "$hidden flags=$flags"
+            test "$flags" = "1"
+          done
           cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
           codesign --verify --deep --strict "/tmp/scc-dmg/Suncomm Control Center.app"
           codesign --verify --deep --strict "/tmp/scc-apps/Suncomm Control Center.app"
