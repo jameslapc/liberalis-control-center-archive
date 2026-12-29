@@ -295,7 +295,7 @@ class TestMerlinAndTextV122(unittest.TestCase):
         self.assertEqual(gen, live.read_text())
 
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.6.3")
+        self.assertEqual(ui.APP_VERSION, "1.7.0")
 
     def test_explanation_says_address_survives(self):
         self.assertIn("stayed reachable", ui.KeepController(ui.SuncommApp(force_demo=True)).status()["explanation"])

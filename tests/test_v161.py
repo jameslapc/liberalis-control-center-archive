@@ -141,12 +141,6 @@ class TestBlocker1CsrfAndDnsRebinding(BaseV161):
 
 class TestBlocker2InjectionAndValidation(BaseV161):
     def test_injection_strings_rejected_on_save(self):
-        for bad in ("-oProxyCommand=id", "root;id", "root user", "1bad", ""):
-            rep = ui.dispatch_api(self.app, "POST", "/api/config", {"ssh_user": bad})
-            self.assertEqual(rep.status, 400, f"ssh_user={bad!r} should be rejected")
-        for bad in ("'; touch /tmp/PWNED_poc; '", "/dev/ttyUSB2;id", "/tmp/foo", "../dev/ttyUSB2"):
-            rep = ui.dispatch_api(self.app, "POST", "/api/config", {"at_device": bad})
-            self.assertEqual(rep.status, 400, f"at_device={bad!r} should be rejected")
         for bad in ("-oProxyCommand=id", "192.168.88.1;id", "bad host", ""):
             rep = ui.dispatch_api(self.app, "POST", "/api/config", {"host": bad})
             self.assertEqual(rep.status, 400, f"host={bad!r} should be rejected")
@@ -157,7 +151,7 @@ class TestBlocker2InjectionAndValidation(BaseV161):
     def test_corrupt_disk_config_sanitized_on_load_and_never_locks_out_config(self):
         ui.CONFIG_PATH.write_text(
             json.dumps({
-                "mode": "wapi",
+                "mode": "ssh",
                 "host": "-oProxyCommand=id",
                 "port": "abc",
                 "ssh_user": "-oProxyCommand=id",
@@ -168,8 +162,9 @@ class TestBlocker2InjectionAndValidation(BaseV161):
         cfg = ui.load_config()
         self.assertEqual(cfg["host"], ui.DEFAULT_HOST)
         self.assertEqual(cfg["port"], 80)
-        self.assertEqual(cfg["ssh_user"], "root")
-        self.assertEqual(cfg["at_device"], "auto")
+        self.assertEqual(cfg["mode"], "wapi")
+        self.assertNotIn("ssh_user", cfg)
+        self.assertNotIn("at_device", cfg)
 
         # Even if self.app.cfg["port"] is corrupted in memory, /api/config still works
         self.app.cfg["mode"] = "wapi"
@@ -177,26 +172,6 @@ class TestBlocker2InjectionAndValidation(BaseV161):
         rep = ui.dispatch_api(self.app, "POST", "/api/config", {"port": 80, "mode": "demo"})
         self.assertEqual(rep.status, 200)
         self.assertEqual(self.app.cfg["port"], 80)
-
-    def test_ssh_uses_double_dash_and_shlex_quote(self):
-        client = ui.SuncommSshClient(host="192.168.88.1", user="root", at_device="/dev/ttyUSB2")
-        captured = []
-
-        def fake_run(cmd, **kwargs):
-            captured.append(cmd)
-            m = mock.Mock()
-            m.returncode = 0
-            m.stdout = "OK\n"
-            m.stderr = ""
-            return m
-
-        with mock.patch("subprocess.run", side_effect=fake_run):
-            client.at_cmd('AT+QENG="servingcell"')
-        self.assertTrue(captured)
-        cmd = captured[0]
-        self.assertIn("--", cmd)
-        self.assertEqual(cmd[cmd.index("--") + 1], "root@192.168.88.1")
-
 
 class TestBlocker3TowerLockAndUnlock(BaseV161):
     def test_lte_lock_and_unlock_all_in_demo_and_wapi(self):
@@ -236,12 +211,6 @@ class TestBlocker3TowerLockAndUnlock(BaseV161):
         self.assertIn("set_cell", apis)
         self.assertIn("set_cell4g", apis)
 
-        # SSH mode refuses LTE lock explicitly
-        ssh_c = ui.SuncommSshClient("192.168.88.1")
-        with self.assertRaises(RuntimeError) as ctx:
-            ssh_c.set_cell_lock(True, rat="LTE", arfcn=66536, pci=105, band=66)
-        self.assertIn("LTE cell lock is not supported in SSH mode", str(ctx.exception))
-
         # Frontend JS reads data-rat and unlocks ALL
         app_js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
         self.assertIn('id="lkRat"', app_js)
@@ -260,13 +229,6 @@ class TestHigh7And8And9RouterRefusalAndBands(BaseV161):
         rep = ui.dispatch_api(self.app, "POST", "/api/bands", {"nr5g_bands": [], "lte_bands": [], "perl": "AUTO"})
         self.assertEqual(rep.status, 400)
         self.assertFalse(rep.payload["ok"])
-
-    def test_ssh_set_bands_error_detected(self):
-        ssh_c = ui.SuncommSshClient("192.168.88.1")
-        ssh_c.at_cmd = lambda cmd, timeout=18.0: "ERROR"
-        res = ssh_c.set_bands(nr5g_bands=[41])
-        self.assertFalse(res["ok"])
-        self.assertIn("ERROR", res["error"])
 
     def test_radio_bounce_cfun1_failure_reports_error(self):
         wapi = ui.SuncommWapiClient("192.168.88.1", 80, "pw")
@@ -384,16 +346,6 @@ class TestBlocker5SurgicalUndo(BaseV161):
 
 
 class TestHigh15And17AndWatchdogAndBundle(BaseV161):
-    def test_ssh_get_network_returns_none_for_unknown_fields(self):
-        ssh_c = ui.SuncommSshClient("192.168.88.1")
-        ssh_c._run_ssh = lambda cmd, timeout=15.0: "PORT:eth1:2500:full:1\n1\n"
-        net = ssh_c.get_network()
-        self.assertIsNone(net["ip_passthrough"]["enabled"])
-        self.assertIsNone(net["ttl"]["enabled"])
-        self.assertIsNone(net["fan_target_c"])
-        self.assertIsNone(net["offload"]["tcp_bbr"])
-        self.assertTrue(net["offload"]["flow_offloading"])
-
     def test_tailscale_subnet_tun_ram_and_trap(self):
         # Reject 0.0.0.0/0 and public CIDRs
         for bad in ("0.0.0.0/0", "8.8.8.0/24", "1.1.1.0/24"):

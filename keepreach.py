@@ -4,7 +4,7 @@
 Keep Suncomm reachable (suncomm-ui v1.2.0): pure helpers.
 
 Written from scratch with general networking / OpenWrt knowledge. No third-party code.
-No I/O with routers happens here; suncomm_ui.py wires these helpers to /wapi, SSH and the demo.
+No I/O with routers happens here; suncomm_ui.py wires these helpers to /wapi and the demo.
 """
 from __future__ import annotations
 
@@ -382,7 +382,7 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
                   mgmt_ip: str = MGMT_DEFAULT_IP) -> dict[str, Any]:
     """
     Case A / Case B / can't tell, strictly from evidence.
-    ssh = {"status": "ok"|"refused"|"unreachable"|"no_credentials"|"error"|"not_tried", "sections": {...}, "detail": str}
+    ssh = {"status": "ok"|"refused"|"unreachable"|"no_credentials"|"error"|"not_tried"|"not_used", "sections": {...}, "detail": str}
     """
     evidence: list[str] = []
     ipmode = None
@@ -406,12 +406,13 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
     bridges = parse_bridges(sections.get("bridges", "")) if sections else {}
     mgmt_ifaces = sorted({a["iface"] for a in addrs if a["family"] == "ipv4" and a["addr"] == mgmt_ip})
     evidence.append({
-        "ok": "SSH login worked; configuration read.",
-        "refused": "SSH login was refused (the admin password or key was not accepted, or password login is disabled).",
-        "unreachable": "SSH port did not answer.",
-        "no_credentials": "No stored admin password or SSH key, so SSH was not tried.",
-        "error": "SSH inspection failed: " + str(ssh.get("detail") or ""),
-        "not_tried": "SSH was not tried.",
+        "ok": "Demo shell inspection read the configuration.",
+        "refused": "Demo shell inspection was refused.",
+        "unreachable": "Demo shell inspection did not answer.",
+        "no_credentials": "Demo shell inspection had no credentials.",
+        "error": "Demo shell inspection failed: " + str(ssh.get("detail") or ""),
+        "not_tried": "Router-shell inspection was not tried.",
+        "not_used": "This app talks to the Suncomm only through the web API (/wapi), so router-shell inspection is not used.",
     }.get(ssh_status, ssh_status))
     addr_output = bool(sections.get("addrs", "").strip())
     if ssh_status == "ok":
@@ -436,7 +437,7 @@ def analyse_probe(ipmode_raw: dict[str, Any] | None, ipmode_error: str | None,
     elif ipmode not in ("0", "1"):
         evidence.append("Passthrough state is unknown.")
     elif case == "cant_tell":
-        evidence.append("Passthrough is on, but neither the management address answered nor SSH showed the address state.")
+        evidence.append("Passthrough is on, but the management address did not answer and the address state could not be read.")
 
     labels = {"A": "Case A: the management address stays in passthrough (only the ASUS side is needed).",
               "B": "Case B: the management address is gone in passthrough (the Suncomm needs a second static address).",

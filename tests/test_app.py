@@ -449,14 +449,6 @@ class TestUptimeSeparationV103(unittest.TestCase):
         self.assertIsNone(ov["device"]["uptime_sec"])
         self.assertEqual(ov["wan"]["uptime_sec"], self.WAN_UP)
 
-    def test_ssh_mode_wan_uptime_is_none(self):
-        c = sc.SuncommSshClient("192.168.88.1")
-        c.at_cmd = lambda cmd, timeout=18.0: "OK"
-        c._run_ssh = lambda cmd, timeout=15.0: "1765216.42 7000000.00\n---\n5.15.0\n---\n\n---\n45000\n"
-        ov = c.get_overview()
-        self.assertEqual(ov["device"]["uptime_sec"], 1765216)
-        self.assertIsNone(ov["wan"]["uptime_sec"])
-
     def test_demo_has_distinct_uptimes(self):
         ov = sc.DemoModemClient().get_overview()
         self.assertIsNotNone(ov["wan"]["uptime_sec"])
@@ -715,11 +707,6 @@ class TestVpnMappingAndControllerV110(unittest.TestCase):
         self.assertFalse(sc.parse_vpn_status({"errcode": 0})["ok"])
         ok = sc.parse_vpn_status({"errcode": 0, "result": {"status": "1", "ipaddr": "10.2.0.2", "disabled": "0"}})
         self.assertTrue(ok["connected"])
-
-    def test_ssh_mode_vpn_unavailable(self):
-        c = sc.SuncommSshClient("192.168.88.1")
-        with self.assertRaises(RuntimeError):
-            c.vpn_read_raw()
 
 
 if __name__ == "__main__":
