@@ -1274,6 +1274,9 @@ class SuncommWapiClient:
             msg = f"Suncomm /wapi AT command failed (errcode {err})"
             if detail:
                 msg += f": {detail}"
+            if str(err) in ("-1006", "-1000"):
+                # Login session rejected even after call() logged in again: not a refused command.
+                raise RuntimeError(msg + ". The router did not accept the login session.")
             raise AtRefused(msg)
         res = resp.get("result")
         if isinstance(res, dict):
