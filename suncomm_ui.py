@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Liberalis Control Center (liberalis-control-center v1.7.1)
+Liberalis Control Center (liberalis-control-center v1.7.2)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in this release (preview only; the background "
                             "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")

@@ -44,8 +44,8 @@ class Base(unittest.TestCase):
 
 class TestVersionAndPassthroughTab(Base):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.1")
-        self.assertEqual(self.get("/api/status").payload["version"], "1.7.1")
+        self.assertEqual(ui.APP_VERSION, "1.7.2")
+        self.assertEqual(self.get("/api/status").payload["version"], "1.7.2")
 
     def test_unified_passthrough_tab_replaces_keep_nav(self):
         html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -139,7 +139,6 @@ class TestEditionHygiene(unittest.TestCase):
         branding = json.loads((ROOT / "branding.json").read_text(encoding="utf-8"))
         if branding.get("theme") != "plain":
             self.skipTest("branded edition")
-        # Distro names such as Fedora are allowed: install hints name supported systems.
         # The public product name is Liberalis Control Center, so that word is allowed.
         pat = re.compile(r"\bja" + "mes\b|\blane\b|/work" + "space|/ho" + "me|red *" + "hat|dis" + "cord|rap" + "ture|gt-" + "be" + "98", re.I)
         for p in self.files():

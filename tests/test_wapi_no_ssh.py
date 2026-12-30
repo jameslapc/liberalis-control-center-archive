@@ -356,8 +356,8 @@ class TestAtRefusalDoesNotTakeDownPages(unittest.TestCase):
     def test_caseb_disabled_msg_does_not_claim_live_undo(self):
         self.assertNotIn("Surgical Case B Undo is still available.", ui.CASEB_DISABLED_MSG)
         md = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertIn("Live Case B Undo is gone too", md)
-        self.assertIn("BEFORE updating to 9.9.8", md)
+        self.assertIn("This version can no longer undo the backup-address change (Case B)", md)
+        self.assertIn("BEFORE updating the router to 9.9.8", md)
         self.assertIn("Firmware 9.9.8 does not start SSH by default. This app doesn't need it.", md)
         self.assertNotIn("may disable", md)
         self.assertNotIn("removed SSH", md)

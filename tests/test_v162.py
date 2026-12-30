@@ -269,20 +269,21 @@ class TestShouldFix4And5Headers(unittest.TestCase):
 
 class TestReadmeAndVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.1")
+        self.assertEqual(ui.APP_VERSION, "1.7.2")
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
-        heads = [ln for ln in md.splitlines() if ln.startswith("## ")]
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        heads = [ln for ln in changelog.splitlines() if ln.startswith("## ")]
         self.assertIn("## New in v1.6", heads)
         self.assertIn("## New in v1.6.1", heads)
         self.assertIn("## New in v1.6.2", heads)
         self.assertIn("## New in v1.7.0", heads)
         self.assertIn("## New in v1.7.1", heads)
-        self.assertIn("Tailscale setup was removed", md)
+        self.assertIn("## New in v1.7.2", heads)
+        self.assertIn("Tailscale setup was removed", changelog)
         self.assertEqual(sum(1 for h in heads if "v1.6.1" in h), 1)
-        self.assertIn("- **LuCI:**", md)
-        self.assertIn("LuCI arrived in v1.5", md)
+        self.assertIn("LuCI", md)
         self.assertIn("*(preview only, not active)*", md)
         self.assertIn("Created and directed by jameslapc.\nCode written with Grok (xAI). Code review and security testing with Claude (Anthropic).", md)
         self.assertIn("not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic.", md)

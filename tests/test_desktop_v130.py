@@ -310,7 +310,7 @@ class TestBrandingAndPages(unittest.TestCase):
         self.assertTrue((HERE / "fixtures" / "keep-suncomm-reachable.sh").is_file())
 
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.1")
+        self.assertEqual(ui.APP_VERSION, "1.7.2")
 
 
 if __name__ == "__main__":

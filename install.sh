@@ -228,7 +228,6 @@ Python 3.10 or newer is required, but it was not found.
 
 Install Python 3.10+ and run this installer again:
   Debian / Ubuntu:  install the python3 and python3-venv packages
-  Fedora:           install the python3 package
   Arch Linux:       install the python package
   macOS:            install Python from https://www.python.org/downloads/
                     or with Homebrew: brew install python
@@ -241,7 +240,6 @@ Python was found, but the venv module is missing, so an isolated environment
 cannot be created.
 
   Debian / Ubuntu:  install the python3-venv package
-  Fedora:           python3 already includes venv on most installs
   Arch Linux:       python includes venv
   macOS:            reinstall Python from https://www.python.org/downloads/
 EOF
@@ -257,8 +255,6 @@ system, then start Liberalis Control Center again:
 
   Debian / Ubuntu:
     python3-gi gir1.2-webkit2-4.1 gir1.2-gtk-3.0
-  Fedora:
-    python3-gobject gtk3 webkit2gtk4.1
   Arch Linux:
     python-gobject webkit2gtk-4.1 gtk3
 
