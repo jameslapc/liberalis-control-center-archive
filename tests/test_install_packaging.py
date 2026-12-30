@@ -199,6 +199,7 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("suncomm-control-center.ico", spec)
         self.assertIn("suncomm-control-center.icns", spec)
         desktop = (ROOT / "packaging" / "linux" / "suncomm-control-center.desktop").read_text(encoding="utf-8")
+        self.assertIn("Name=Liberalis Control Center", desktop)
         self.assertIn("StartupWMClass=SuncommControlCenter", desktop)
         self.assertIn("Icon=suncomm-control-center", desktop)
         self.assertIn("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", iss)

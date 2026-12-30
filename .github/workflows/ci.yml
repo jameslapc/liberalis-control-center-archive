@@ -122,7 +122,7 @@ jobs:
           test -e squashfs-root/.DirIcon
           test -f squashfs-root/suncomm-control-center.png
           test -f squashfs-root/usr/share/icons/hicolor/256x256/apps/suncomm-control-center.png
-          grep -q '^Name=Suncomm Control Center$' squashfs-root/suncomm-control-center.desktop
+          grep -q '^Name=Liberalis Control Center$' squashfs-root/suncomm-control-center.desktop
           grep -q '^Icon=suncomm-control-center$' squashfs-root/suncomm-control-center.desktop
           grep -q '^StartupWMClass=SuncommControlCenter$' squashfs-root/suncomm-control-center.desktop
           grep -q '^Categories=Network;$' squashfs-root/suncomm-control-center.desktop
@@ -157,7 +157,7 @@ jobs:
           if ($setupProc.ExitCode -ne 0) { throw "Silent install failed with exit $($setupProc.ExitCode)" }
           $exe = Join-Path $installDir "SuncommControlCenter.exe"
           if (-not (Test-Path $exe)) { throw "Installed app is missing: $exe" }
-          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Suncomm Control Center\Suncomm Control Center.lnk"
+          $startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Liberalis Control Center\Liberalis Control Center.lnk"
           if (-not (Test-Path $startMenu)) { throw "Start Menu shortcut is missing: $startMenu" }
           $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{8F3C2A71-6B14-4E90-9C55-2D7A1B0E4F18}_is1"
           if (-not (Test-Path $uninstallKey)) { throw "Uninstall registry key missing" }
@@ -269,11 +269,11 @@ jobs:
             echo "$hidden flags=$flags"
             test "$flags" = "1"
           done
-          cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
-          codesign --verify --deep --strict "/tmp/scc-dmg/Suncomm Control Center.app"
-          codesign --verify --deep --strict "/tmp/scc-apps/Suncomm Control Center.app"
-          spctl -a -vv -t exec "/tmp/scc-apps/Suncomm Control Center.app" || true
-          "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
+          cp -R "/tmp/scc-dmg/Liberalis Control Center.app" /tmp/scc-apps/
+          codesign --verify --deep --strict "/tmp/scc-dmg/Liberalis Control Center.app"
+          codesign --verify --deep --strict "/tmp/scc-apps/Liberalis Control Center.app"
+          spctl -a -vv -t exec "/tmp/scc-apps/Liberalis Control Center.app" || true
+          "/tmp/scc-apps/Liberalis Control Center.app/Contents/MacOS/SuncommControlCenter" --check
           hdiutil detach /tmp/scc-dmg
 
       - name: Capture macOS DMG window screenshot
@@ -290,7 +290,7 @@ jobs:
             sleep 5
             screencapture -x "$dest"
             test -s "$dest"
-            hdiutil detach "/Volumes/Suncomm Control Center" || true
+            hdiutil detach "/Volumes/Liberalis Control Center" || true
             sleep 1
           }
           capture_appearance dist/screenshots/macos_dmg_window_light.png false

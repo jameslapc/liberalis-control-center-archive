@@ -1,6 +1,6 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""dmgbuild settings for a headless, styled Suncomm Control Center disk image.
+"""dmgbuild settings for a headless, styled Liberalis Control Center disk image.
 
 dmgbuild loads this file with exec(), so module path globals are unavailable.
 Paths come from the environment that packaging/build.py sets.
@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-APP_NAME = "Suncomm Control Center.app"
+APP_NAME = "Liberalis Control Center.app"
 
 application = os.environ["SUNCOMM_DMG_APP"]
 appname = APP_NAME

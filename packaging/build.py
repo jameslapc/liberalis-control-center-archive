@@ -208,7 +208,7 @@ def build_windows_setup(version: str, out_dir: Path) -> Path:
 
 
 def build_macos_dmg(version: str, out_dir: Path) -> Path:
-    app = ROOT / "dist" / "Suncomm Control Center.app"
+    app = ROOT / "dist" / "Liberalis Control Center.app"
     if not app.is_dir():
         raise SystemExit(f"Expected macOS app bundle missing: {app}")
     ensure_icons()
@@ -260,7 +260,7 @@ def build_macos_dmg(version: str, out_dir: Path) -> Path:
             "dmgbuild",
             "-s",
             str(ROOT / "packaging" / "macos" / "dmg_settings.py"),
-            "Suncomm Control Center",
+            "Liberalis Control Center",
             str(dest),
         ],
         env=env,
@@ -357,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if platform == "darwin":
-        app = dist / "Suncomm Control Center.app"
+        app = dist / "Liberalis Control Center.app"
         if not app.is_dir():
             raise SystemExit(f"Expected macOS app bundle missing: {app}")
         archive = out_dir / "SuncommControlCenter-macos-arm64.zip"

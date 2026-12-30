@@ -27,13 +27,13 @@ WINDOWS_DIR = ROOT / "packaging" / "windows"
 MACOS_DIR = ROOT / "packaging" / "macos"
 STATIC_BRAND = ROOT / "static" / "brand"
 
-# Classic theme tokens from static/tokens.css
+# Liberalis brand colors on the dark tile.
 BG = (0x15, 0x15, 0x15, 255)
 ELEV = (0x23, 0x23, 0x26, 255)
 SURFACE = (0x1B, 0x1B, 0x1E, 255)
 TEXT = (0xE6, 0xE6, 0xE6, 255)
-ACCENT = (0x4F, 0x8C, 0xFF, 255)
-ACCENT_STRONG = (0x6F, 0xA0, 0xFF, 255)
+ACCENT = (0xE0, 0x21, 0x8A, 255)
+ACCENT_STRONG = (0x00, 0xC2, 0xE0, 255)
 MUTED = (0xA0, 0xA0, 0xA0, 255)
 
 ICO_SIZES = (16, 24, 32, 48, 64, 256)

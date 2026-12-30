@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(SPECPATH).resolve().parent
 APP_NAME = "SuncommControlCenter"
-MAC_APP_NAME = "Suncomm Control Center"
+MAC_APP_NAME = "Liberalis Control Center"
 
 
 def read_app_version() -> str:

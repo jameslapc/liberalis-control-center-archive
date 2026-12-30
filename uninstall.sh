@@ -84,6 +84,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
 fi
 
 # macOS clickable app bundle.
+remove_path "$HOME/Applications/Liberalis Control Center.app"
 remove_path "$HOME/Applications/Suncomm Control Center.app"
 
 # Installed app files and the isolated virtual environment.

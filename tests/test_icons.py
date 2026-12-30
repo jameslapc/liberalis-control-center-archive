@@ -90,16 +90,21 @@ def bmp_size(path: Path) -> tuple[int, int]:
 
 
 class TestIconAssets(unittest.TestCase):
-    def test_source_svgs_exist_and_use_classic_colors(self):
+    def test_source_svgs_exist_and_use_brand_colors(self):
         main = (ICONS / "suncomm-control-center.svg").read_text(encoding="utf-8")
         small = (ICONS / "suncomm-control-center-small.svg").read_text(encoding="utf-8")
         for text in (main, small):
             self.assertIn("#151515", text)
-            self.assertIn("#4f8cff", text)
+            self.assertIn("#e0218a", text)
+            self.assertIn("#00c2e0", text)
             self.assertIn("#e6e6e6", text)
+            self.assertIn("Liberalis Control Center", text)
+            self.assertNotIn("Suncomm Control Center", text)
             self.assertNotIn("ASUS", text)
+            self.assertNotIn("ROG", text)
             self.assertNotIn("Quectel", text)
-        self.assertIn("#6fa0ff", main)
+            self.assertNotIn("#4f8cff", text)
+        self.assertIn("#7b2ff7", main)
         self.assertIn("opacity=\".6\"", main)
         self.assertNotIn("opacity=\".6\"", small)
 
@@ -156,7 +161,8 @@ class TestIconAssets(unittest.TestCase):
         self.assertIn("WizardSmallImageFile=wizard-small-58.bmp", iss)
         self.assertIn("LicenseFile=", iss)
         self.assertIn("PrivilegesRequired=lowest", iss)
-        self.assertIn("Also delete your Suncomm Control Center settings?", iss)
+        self.assertIn("Also delete your Liberalis Control Center settings?", iss)
+        self.assertIn("AppName=Liberalis Control Center", iss)
         self.assertIn("PURGESETTINGS", iss)
 
     def test_macos_dmg_backgrounds_exist(self):

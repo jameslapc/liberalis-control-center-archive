@@ -203,7 +203,7 @@ jobs:
       - name: Check binary, demo server, and dmg
         run: |
           set -euo pipefail
-          APP="dist/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter"
+          APP="dist/Liberalis Control Center.app/Contents/MacOS/SuncommControlCenter"
           "$APP" --check
           "$APP" --browser --demo --port 18790 &
           pid=$!
@@ -224,8 +224,8 @@ jobs:
           mkdir -p /tmp/scc-dmg /tmp/scc-apps
           hdiutil attach -nobrowse -mountpoint /tmp/scc-dmg "$DMG"
           test -L /tmp/scc-dmg/Applications
-          cp -R "/tmp/scc-dmg/Suncomm Control Center.app" /tmp/scc-apps/
-          "/tmp/scc-apps/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter" --check
+          cp -R "/tmp/scc-dmg/Liberalis Control Center.app" /tmp/scc-apps/
+          "/tmp/scc-apps/Liberalis Control Center.app/Contents/MacOS/SuncommControlCenter" --check
           hdiutil detach /tmp/scc-dmg
 
       - name: Upload macOS artifacts
