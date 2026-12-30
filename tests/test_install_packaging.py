@@ -40,6 +40,7 @@ NEW_TEXT_FILES = [
     "tests/test_cross_platform.py",
     "THIRD_PARTY_NOTICES.txt",
     "README.txt",
+    "packaging/README.md",
 ]
 
 SHELL_SCRIPTS = [
@@ -191,6 +192,16 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("MicrosoftEdgeWebview2Setup.exe", iss)
         self.assertIn("GetSHA256OfFile", iss)
         self.assertIn("/silent /install", iss)
+        self.assertIn("PrivilegesRequiredOverridesAllowed=commandline", iss)
+        self.assertNotIn("PrivilegesRequiredOverridesAllowed=dialog", iss)
+        self.assertIn("/CURRENTUSER", ci)
+        cur = iss.split("procedure CurStepChanged", 1)[1].split("function InitializeUninstall", 1)[0]
+        self.assertNotIn("MsgBox(", cur)
+        self.assertIn("WizardSilent", iss)
+        self.assertIn("GetCustomSetupExitCode", iss)
+        self.assertIn("SilentWebView2Failed", iss)
+        self.assertIn("ReportWebView2Problem", cur)
+        self.assertIn("WEBVIEW2TEST=missing", ci)
         self.assertIn("DisableDirPage=yes", iss)
         self.assertIn("InitializeUninstall", iss)
         self.assertIn("PURGESETTINGS", iss)
@@ -200,6 +211,13 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("Refuse an overlapping install folder", ci)
         build = (ROOT / "packaging" / "build.py").read_text(encoding="utf-8")
         self.assertIn("63e5bf691a7ef836950a28ab98dca63a0572bdadabe15a69588e61cf7f1812a1", build)
+        self.assertIn("releases/download/20251108/runtime-x86_64", build)
+        self.assertNotIn("type2-runtime/releases/download/continuous/", build)
+        self.assertIn("2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d", build)
+        notes = (ROOT / "packaging" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("WEBVIEW2_SHA256", notes)
+        self.assertIn("WebView2Sha256", notes)
+        self.assertIn("sha256sum", notes)
         self.assertIn("workflow_dispatch", rel)
         self.assertIn("v*", rel)
 
@@ -231,6 +249,15 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("install.ps1", md)
         self.assertIn("--demo", md)
         self.assertNotIn("curl -fsSL", md)
+        install_sh = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertNotIn("releases/latest/download/install.sh", install_sh)
+        self.assertNotIn("curl -fsSL https://github.com/jameslapc/suncomm-control-center/releases/latest/download/install.sh", install_sh)
+        readme_txt = (ROOT / "README.txt").read_text(encoding="utf-8")
+        self.assertNotIn("releases/latest/download/install.sh", readme_txt)
+        for rel in ("CHANGELOG.md", "docs/source-install.md"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertNotIn("releases/latest/download/install.sh", text)
+            self.assertNotIn("curl -fsSL", text)
         self.assertIn("git clone", md)
         self.assertLess(md.find("## Download and install"), md.find("## Advanced: install from source"))
         self.assertLess(md.find("## Download and install"), md.find("git clone"))
@@ -293,6 +320,135 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.assertTrue(marker.is_file())
         self.assertEqual(marker.read_text(encoding="utf-8"), before)
         self.assertTrue((self.home / ".config" / "suncomm-ui" / "config.json").is_file())
+
+    def test_macos_zip_layout_installs(self):
+        import importlib.util
+        import zipfile
+
+        spec = importlib.util.spec_from_file_location("scc_build", ROOT / "packaging" / "build.py")
+        build = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(build)
+
+        work = Path(self.tmp.name) / "zip-src"
+        macos = work / "Suncomm Control Center.app" / "Contents" / "MacOS"
+        macos.mkdir(parents=True)
+        binary = macos / "SuncommControlCenter"
+        binary.write_bytes(b"\xcf\xfa\xed\xfe" + b"\0" * 64)
+        binary.chmod(0o755)
+        archive = Path(self.tmp.name) / "SuncommControlCenter-macos-arm64.zip"
+        extras = [
+            ROOT / "install.sh",
+            ROOT / "uninstall.sh",
+            ROOT / "LICENSE",
+            ROOT / "THIRD_PARTY_NOTICES.txt",
+            ROOT / "README.txt",
+            ROOT / "static" / "fonts" / "OFL.txt",
+        ]
+        build.zip_dir(work / "Suncomm Control Center.app", archive, extras)
+        with zipfile.ZipFile(archive) as zf:
+            names = set(zf.namelist())
+        self.assertIn("install.sh", names)
+        self.assertIn("Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter", names)
+        self.assertNotIn("SuncommControlCenter", names)
+
+        extracted = Path(self.tmp.name) / "unzipped"
+        extracted.mkdir()
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(extracted)
+        (extracted / "install.sh").chmod(0o755)
+        proc = subprocess.run(
+            ["bash", str(extracted / "install.sh")],
+            cwd=str(extracted),
+            env=self.env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        installed = self.install_dir / "SuncommControlCenter.bin"
+        bundled = self.install_dir / "Suncomm Control Center.app" / "Contents" / "MacOS" / "SuncommControlCenter"
+        self.assertTrue(installed.is_file() or bundled.is_file(), proc.stdout + proc.stderr)
+        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+
+    def test_macos_download_installs_the_verified_archive(self):
+        """install.sh on its own downloads the zip. It must install from that zip, not from a neighbor in TMPDIR."""
+        import hashlib
+        import importlib.util
+
+        base = Path(self.tmp.name)
+        payload = b"\xcf\xfa\xed\xfe" + b"verified" * 8
+        release = base / "release"
+        release.mkdir()
+        name = "SuncommControlCenter-macos-arm64.zip"
+        spec = importlib.util.spec_from_file_location("scc_build", ROOT / "packaging" / "build.py")
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        app = base / "zip-src" / "Suncomm Control Center.app"
+        (app / "Contents" / "MacOS").mkdir(parents=True)
+        binary = app / "Contents" / "MacOS" / "SuncommControlCenter"
+        binary.write_bytes(payload)
+        binary.chmod(0o755)
+        build.zip_dir(app, release / name, build.notice_paths() + [ROOT / "install.sh", ROOT / "uninstall.sh"])
+        digest = hashlib.sha256((release / name).read_bytes()).hexdigest()
+        (release / "SHA256SUMS.txt").write_text(f"{digest}  {name}\n", encoding="utf-8")
+
+        fake = base / "fakebin"
+        fake.mkdir()
+        (fake / "uname").write_text("#!/bin/sh\necho Darwin\n", encoding="utf-8")
+        (fake / "curl").write_text(f'#!/bin/sh\ncp "{release}/$(basename "$2")" "$4"\n', encoding="utf-8")
+        for tool in fake.iterdir():
+            tool.chmod(0o755)
+
+        tmpdir = base / "sharedtmp"
+        tmpdir.mkdir()
+        (tmpdir / "SuncommControlCenter").write_bytes(b"\xcf\xfa\xed\xfe" + b"neighbor" * 8)
+        alone = base / "alone"
+        alone.mkdir()
+        shutil.copy2(ROOT / "install.sh", alone / "install.sh")
+        env = dict(self.env, TMPDIR=str(tmpdir), PATH=f"{fake}{os.pathsep}{self.env.get('PATH', os.environ['PATH'])}")
+        proc = subprocess.run(["bash", str(alone / "install.sh")], cwd=str(alone), env=env, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        installed = self.home / "Library" / "Application Support" / "SuncommControlCenter" / "SuncommControlCenter.bin"
+        self.assertEqual(installed.read_bytes(), payload)
+
+    def test_swap_interrupt_restores_previous_install(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        stamp = self.install_dir / "suncomm_ui.py"
+        before = stamp.read_bytes()
+        failed = self.run_install(extra_env={"SUNCOMM_INSTALL_TEST_FAIL": "swap"})
+        self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+        self.assertTrue(self.install_dir.is_dir())
+        self.assertTrue(stamp.is_file())
+        self.assertEqual(stamp.read_bytes(), before)
+        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+        leftovers = list(self.install_dir.parent.glob(".suncomm-control-center.backup.*"))
+        self.assertEqual(leftovers, [])
+
+    def test_next_install_removes_backup_left_by_kill(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        leftover = self.install_dir.parent / ".suncomm-control-center.backup.999999"
+        leftover.mkdir()
+        (leftover / "stale.txt").write_text("left by kill -9\n", encoding="utf-8")
+        again = self.run_install()
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertFalse(leftover.exists())
+        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+
+    def test_next_install_restores_backup_when_install_dir_is_gone(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        stamp = self.install_dir / "suncomm_ui.py"
+        before = stamp.read_bytes()
+        backup = self.install_dir.parent / ".suncomm-control-center.backup.999998"
+        self.install_dir.rename(backup)
+        self.assertFalse(self.install_dir.exists())
+        failed = self.run_install(extra_env={"SUNCOMM_INSTALL_TEST_FAIL": "stage"})
+        self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+        self.assertTrue(self.install_dir.is_dir())
+        self.assertEqual(stamp.read_bytes(), before)
+        self.assertFalse(backup.exists())
 
     def test_mid_copy_failure_leaves_existing_install(self):
         first = self.run_install()

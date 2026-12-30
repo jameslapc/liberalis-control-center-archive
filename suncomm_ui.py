@@ -49,8 +49,6 @@ WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in t
                             "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")
 CASEB_DISABLED_MSG = ("Automated Suncomm-side Case B apply is disabled in this release. Use the Case A downstream-router "
                       "guides on the Passthrough tab.")
-WEB_API_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi). "
-                    "The web password is enough. SSH is not used.")
 KEEP_SHELL_WEB_ONLY_MSG = ("This app talks to the Suncomm only through the web API (/wapi), so router-shell inspection is not used. "
                            "Passthrough state still comes from lte.get_ipmode.")
 
@@ -1274,6 +1272,9 @@ class SuncommWapiClient:
             msg = f"Suncomm /wapi AT command failed (errcode {err})"
             if detail:
                 msg += f": {detail}"
+            if str(err) in ("-1006", "-1000"):
+                # Login session rejected even after call() logged in again: not a refused command.
+                raise RuntimeError(msg + ". The router did not accept the login session.")
             raise AtRefused(msg)
         res = resp.get("result")
         if isinstance(res, dict):

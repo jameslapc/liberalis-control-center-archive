@@ -218,7 +218,19 @@
     root.removeAttribute("data-accent");
   }
 
+  let statusPollInFlight = false;
+  let statusPollStarted = 0;
+  let statusPollGeneration = 0;
+  const STATUS_POLL_HANG_MS = 180000;
+
+  function statusPollHung() {
+    return statusPollInFlight && (Date.now() - statusPollStarted) >= STATUS_POLL_HANG_MS;
+  }
+
   async function refreshStatus() {
+    const generation = ++statusPollGeneration;
+    statusPollInFlight = true;
+    statusPollStarted = Date.now();
     try {
       const st = await api("/api/status");
       state.status = st;
@@ -245,6 +257,8 @@
       $("#connState .dot").className = "dot bad";
       $("#connText").textContent = "Backend Error";
       return false;
+    } finally {
+      if (generation === statusPollGeneration) statusPollInFlight = false;
     }
   }
 
@@ -1987,6 +2001,6 @@
     await waitForBackend(8000);
     navigate(state.view);
     // Recover the sidebar if the first status poll failed, including after a refresh.
-    setInterval(() => { refreshStatus(); }, 2000);
+    setInterval(() => { if (!statusPollInFlight || statusPollHung()) refreshStatus(); }, 2000);
   })();
 })();

@@ -353,6 +353,24 @@ class TestAtRefusalDoesNotTakeDownPages(unittest.TestCase):
             "Connected. The router refused the modem firmware query, so AT features may be limited.",
         )
 
+    def test_rejected_login_session_is_an_error_not_a_refused_command(self):
+        client = ui.SuncommWapiClient("192.168.88.1", password="web-secret")
+
+        def fake_raw_post(module, api, param=None, mid=None, sid=None, timeout=None):
+            if module == "login" and api == "login":
+                return {"errcode": 0, "result": {"sid": "sid_ok"}}
+            return {"errcode": -1006}
+
+        client._raw_post = fake_raw_post
+        self.app._wapi = client
+        overview = ui.dispatch_api(self.app, "GET", "/api/overview")
+        self.assertNotEqual(overview.status, 200, overview.payload)
+        self.assertTrue((overview.payload or {}).get("error"), overview.payload)
+        tested = ui.dispatch_api(self.app, "POST", "/api/config/test", {})
+        self.assertNotEqual(tested.status, 200, tested.payload)
+        self.assertTrue((tested.payload or {}).get("error"), tested.payload)
+        self.assertFalse((tested.payload or {}).get("ok"))
+
     def test_caseb_disabled_msg_does_not_claim_live_undo(self):
         self.assertNotIn("Surgical Case B Undo is still available.", ui.CASEB_DISABLED_MSG)
         md = (ROOT / "README.md").read_text(encoding="utf-8")

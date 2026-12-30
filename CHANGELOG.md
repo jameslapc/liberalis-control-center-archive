@@ -5,6 +5,10 @@ Release notes for Liberalis Control Center, formerly Suncomm Control Center.
 ## New in v1.7.1
 
 - **Tailscale setup was removed.** The Tailscale page, demo flow, and backend endpoints are gone. Old saved settings that still mention Tailscale load normally and those keys are ignored.
+- **macOS zip install:** `install.sh` finds the app inside `Suncomm Control Center.app` and installs the verified download, including when the script is run on its own.
+- **Windows setup:** a silent install no longer stops on a WebView2 message, and it exits with an error if the runtime cannot be installed. Setup no longer offers an all-users install for a per-user folder.
+- **Interrupted install:** if an upgrade is killed while the old copy is moved aside, the next run restores that copy and removes leftover backup folders.
+- **Status checks:** the page does not start another status request while one is still running, and it starts a fresh one if a request hangs for about 3 minutes.
 
 ## New in v1.7.0
 

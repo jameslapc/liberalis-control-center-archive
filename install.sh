@@ -4,10 +4,8 @@
 # Install Suncomm Control Center for the current user on Linux or macOS.
 # No administrator rights needed. Safe to re-run. Never touches ~/.config/suncomm-ui.
 #
-# From a clone or unzipped folder:
+# From a clone or the unzipped release folder:
 #   ./install.sh
-# One-line install (latest GitHub Release, checksum-verified):
-#   curl -fsSL https://github.com/jameslapc/suncomm-control-center/releases/latest/download/install.sh | bash
 set -euo pipefail
 
 APP_NAME="Suncomm Control Center"
@@ -20,6 +18,7 @@ MIN_PY_MINOR=10
 DOWNLOAD_TMP=""
 STAGE_DIR=""
 BACKUP_DIR=""
+INSTALL_DIR=""
 
 cleanup() {
   if [ -n "${DOWNLOAD_TMP}" ] && [ -d "${DOWNLOAD_TMP}" ]; then
@@ -28,8 +27,14 @@ cleanup() {
   if [ -n "${STAGE_DIR}" ] && [ -d "${STAGE_DIR}" ]; then
     rm -rf "${STAGE_DIR}"
   fi
+  # A kill between the two mv commands leaves the previous install only in BACKUP_DIR.
+  if [ -n "${BACKUP_DIR}" ] && [ -d "${BACKUP_DIR}" ] && [ -n "${INSTALL_DIR}" ] && [ ! -e "${INSTALL_DIR}" ]; then
+    mv "${BACKUP_DIR}" "${INSTALL_DIR}" || true
+    BACKUP_DIR=""
+  fi
 }
 trap cleanup EXIT
+trap 'cleanup; exit 1' INT TERM
 
 die() {
   echo "Error: $*" >&2
@@ -112,6 +117,32 @@ dir_is_nonempty() {
   local d=$1
   [ -d "$d" ] || return 1
   [ -n "$(ls -A "$d" 2>/dev/null)" ]
+}
+
+recover_interrupted_backups() {
+  local dest=$1
+  local parent
+  parent=$(dirname "$dest")
+  [ -d "$parent" ] || return 0
+  local path
+  local candidate=""
+  # kill -9 cannot run the exit trap. If the install folder is gone, the previous copy is still in a backup folder.
+  if [ ! -e "$dest" ]; then
+    for path in "$parent"/.suncomm-control-center.backup.*; do
+      [ -d "$path" ] || continue
+      if [ -f "$path/$MARKER_NAME" ]; then
+        candidate=$path
+        break
+      fi
+    done
+    if [ -n "$candidate" ]; then
+      mv "$candidate" "$dest" || die "Could not restore the previous install from $candidate."
+    fi
+  fi
+  for path in "$parent"/.suncomm-control-center.backup.*; do
+    [ -e "$path" ] || continue
+    rm -rf "$path"
+  done
 }
 
 require_marker_or_empty() {
@@ -279,6 +310,14 @@ is_frozen_binary() {
   [ "$hdr" != "#!" ]
 }
 
+# macOS release zips keep the frozen binary inside the .app bundle.
+bundle_binary() {
+  local candidate="$1/Suncomm Control Center.app/Contents/MacOS/SuncommControlCenter"
+  if [ -f "$candidate" ]; then
+    printf '%s\n' "$candidate"
+  fi
+}
+
 download_source() {
   DOWNLOAD_TMP=$(mktemp -d "${TMPDIR:-/tmp}/suncomm-install.XXXXXX")
   info "Downloading the latest Suncomm Control Center release..."
@@ -317,11 +356,14 @@ Clone the repository and run ./install.sh from that folder if no release is publ
 $(find "$DOWNLOAD_TMP" -maxdepth 4 \( -name suncomm_ui.py -o -name SuncommControlCenter -o -name 'Suncomm Control Center.app' \) -print)
 EOF
   [ -n "$found" ] || die "The downloaded archive did not contain the app files."
-  if [ -d "$found" ]; then
-    SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
-  else
-    SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
-  fi
+  case "$found" in
+    *"Suncomm Control Center.app"*)
+      SOURCE_DIR=$(cd -P "${found%%Suncomm Control Center.app*}" && pwd)
+      ;;
+    *)
+      SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
+      ;;
+  esac
   if is_source_tree "$SOURCE_DIR"; then
     INSTALL_MODE=source
   else
@@ -340,7 +382,7 @@ resolve_source() {
       INSTALL_MODE=source
       return 0
     fi
-    if is_frozen_binary "$here/SuncommControlCenter" || is_frozen_binary "$here/SuncommControlCenter.bin"; then
+    if is_frozen_binary "$here/SuncommControlCenter" || is_frozen_binary "$here/SuncommControlCenter.bin" || is_frozen_binary "$(bundle_binary "$here")"; then
       SOURCE_DIR=$here
       INSTALL_MODE=binary
       return 0
@@ -380,11 +422,17 @@ copy_binary_files() {
   local dest=$1
   local src=$2
   mkdir -p "$dest"
+  local bundled=""
+  bundled=$(bundle_binary "$src")
   if is_frozen_binary "$src/SuncommControlCenter.bin"; then
     cp "$src/SuncommControlCenter.bin" "$dest/SuncommControlCenter.bin"
     chmod +x "$dest/SuncommControlCenter.bin"
   elif is_frozen_binary "$src/SuncommControlCenter"; then
     cp "$src/SuncommControlCenter" "$dest/SuncommControlCenter.bin"
+    chmod +x "$dest/SuncommControlCenter.bin"
+  elif [ -n "$bundled" ] && is_frozen_binary "$bundled"; then
+    # The macOS zip ships a onefile binary inside the .app. It runs when copied out.
+    cp "$bundled" "$dest/SuncommControlCenter.bin"
     chmod +x "$dest/SuncommControlCenter.bin"
   else
     die "No standalone binary was found next to this installer."
@@ -412,10 +460,14 @@ atomic_swap() {
   local dest=$1
   local parent
   parent=$(dirname "$dest")
+  INSTALL_DIR=$dest
   BACKUP_DIR=""
   if [ -e "$dest" ]; then
     BACKUP_DIR="$parent/.suncomm-control-center.backup.$$"
     mv "$dest" "$BACKUP_DIR" || die "Could not move the existing install aside. The previous install was left unchanged."
+    if [ "${SUNCOMM_INSTALL_TEST_FAIL:-}" = "swap" ]; then
+      die "Simulated failure between the install swap commands"
+    fi
   fi
   if mv "$STAGE_DIR" "$dest"; then
     STAGE_DIR=""
@@ -651,6 +703,7 @@ main() {
   resolve_source
   local dest
   dest=$(install_dir)
+  recover_interrupted_backups "$dest"
 
   if [ -n "${SOURCE_DIR}" ] && paths_overlap "$SOURCE_DIR" "$dest"; then
     die "Refusing to install because the source folder and the install folder overlap:
