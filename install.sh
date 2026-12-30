@@ -119,6 +119,32 @@ dir_is_nonempty() {
   [ -n "$(ls -A "$d" 2>/dev/null)" ]
 }
 
+recover_interrupted_backups() {
+  local dest=$1
+  local parent
+  parent=$(dirname "$dest")
+  [ -d "$parent" ] || return 0
+  local path
+  local candidate=""
+  # kill -9 cannot run the exit trap. If the install folder is gone, the previous copy is still in a backup folder.
+  if [ ! -e "$dest" ]; then
+    for path in "$parent"/.suncomm-control-center.backup.*; do
+      [ -d "$path" ] || continue
+      if [ -f "$path/$MARKER_NAME" ]; then
+        candidate=$path
+        break
+      fi
+    done
+    if [ -n "$candidate" ]; then
+      mv "$candidate" "$dest" || die "Could not restore the previous install from $candidate."
+    fi
+  fi
+  for path in "$parent"/.suncomm-control-center.backup.*; do
+    [ -e "$path" ] || continue
+    rm -rf "$path"
+  done
+}
+
 require_marker_or_empty() {
   local d=$1
   if dir_is_nonempty "$d" && [ ! -f "$d/$MARKER_NAME" ]; then
@@ -292,13 +318,6 @@ bundle_binary() {
   fi
 }
 
-bundle_app() {
-  local candidate="$1/Suncomm Control Center.app"
-  if [ -d "$candidate" ]; then
-    printf '%s\n' "$candidate"
-  fi
-}
-
 download_source() {
   DOWNLOAD_TMP=$(mktemp -d "${TMPDIR:-/tmp}/suncomm-install.XXXXXX")
   info "Downloading the latest Suncomm Control Center release..."
@@ -339,7 +358,7 @@ EOF
   [ -n "$found" ] || die "The downloaded archive did not contain the app files."
   case "$found" in
     *"Suncomm Control Center.app"*)
-      SOURCE_DIR=$(cd -P "$(dirname "${found%%Suncomm Control Center.app*}")" && pwd)
+      SOURCE_DIR=$(cd -P "${found%%Suncomm Control Center.app*}" && pwd)
       ;;
     *)
       SOURCE_DIR=$(cd -P "$(dirname "$found")" && pwd)
@@ -684,6 +703,7 @@ main() {
   resolve_source
   local dest
   dest=$(install_dir)
+  recover_interrupted_backups "$dest"
 
   if [ -n "${SOURCE_DIR}" ] && paths_overlap "$SOURCE_DIR" "$dest"; then
     die "Refusing to install because the source folder and the install folder overlap:

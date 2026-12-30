@@ -291,6 +291,8 @@ class TestBrandingAndPages(unittest.TestCase):
         self.assertEqual([v for v, _ in keys], ["overview", "aiming", "bands", "network", "devices", "vpn", "passthrough", "console", "connection"])
         js = (STATIC / "app.js").read_text()
         self.assertIn('$$("#nav a").map(a => a.dataset.view)', js)
+        self.assertIn("STATUS_POLL_HANG_MS = 180000", js)
+        self.assertIn("statusPollHung()", js)
 
     def test_pages_go_through_scc_api(self):
         js = (STATIC / "app.js").read_text()

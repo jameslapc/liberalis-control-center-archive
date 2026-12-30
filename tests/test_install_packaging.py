@@ -370,6 +370,47 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.assertTrue(installed.is_file() or bundled.is_file(), proc.stdout + proc.stderr)
         self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
 
+    def test_macos_download_installs_the_verified_archive(self):
+        """install.sh on its own downloads the zip. It must install from that zip, not from a neighbor in TMPDIR."""
+        import hashlib
+        import importlib.util
+
+        base = Path(self.tmp.name)
+        payload = b"\xcf\xfa\xed\xfe" + b"verified" * 8
+        release = base / "release"
+        release.mkdir()
+        name = "SuncommControlCenter-macos-arm64.zip"
+        spec = importlib.util.spec_from_file_location("scc_build", ROOT / "packaging" / "build.py")
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        app = base / "zip-src" / "Suncomm Control Center.app"
+        (app / "Contents" / "MacOS").mkdir(parents=True)
+        binary = app / "Contents" / "MacOS" / "SuncommControlCenter"
+        binary.write_bytes(payload)
+        binary.chmod(0o755)
+        build.zip_dir(app, release / name, build.notice_paths() + [ROOT / "install.sh", ROOT / "uninstall.sh"])
+        digest = hashlib.sha256((release / name).read_bytes()).hexdigest()
+        (release / "SHA256SUMS.txt").write_text(f"{digest}  {name}\n", encoding="utf-8")
+
+        fake = base / "fakebin"
+        fake.mkdir()
+        (fake / "uname").write_text("#!/bin/sh\necho Darwin\n", encoding="utf-8")
+        (fake / "curl").write_text(f'#!/bin/sh\ncp "{release}/$(basename "$2")" "$4"\n', encoding="utf-8")
+        for tool in fake.iterdir():
+            tool.chmod(0o755)
+
+        tmpdir = base / "sharedtmp"
+        tmpdir.mkdir()
+        (tmpdir / "SuncommControlCenter").write_bytes(b"\xcf\xfa\xed\xfe" + b"neighbor" * 8)
+        alone = base / "alone"
+        alone.mkdir()
+        shutil.copy2(ROOT / "install.sh", alone / "install.sh")
+        env = dict(self.env, TMPDIR=str(tmpdir), PATH=f"{fake}{os.pathsep}{self.env.get('PATH', os.environ['PATH'])}")
+        proc = subprocess.run(["bash", str(alone / "install.sh")], cwd=str(alone), env=env, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        installed = self.home / "Library" / "Application Support" / "SuncommControlCenter" / "SuncommControlCenter.bin"
+        self.assertEqual(installed.read_bytes(), payload)
+
     def test_swap_interrupt_restores_previous_install(self):
         first = self.run_install()
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
@@ -383,6 +424,31 @@ class TestUnixInstallerBehavior(unittest.TestCase):
         self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
         leftovers = list(self.install_dir.parent.glob(".suncomm-control-center.backup.*"))
         self.assertEqual(leftovers, [])
+
+    def test_next_install_removes_backup_left_by_kill(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        leftover = self.install_dir.parent / ".suncomm-control-center.backup.999999"
+        leftover.mkdir()
+        (leftover / "stale.txt").write_text("left by kill -9\n", encoding="utf-8")
+        again = self.run_install()
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertFalse(leftover.exists())
+        self.assertTrue((self.install_dir / ".suncomm-control-center-install").is_file())
+
+    def test_next_install_restores_backup_when_install_dir_is_gone(self):
+        first = self.run_install()
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        stamp = self.install_dir / "suncomm_ui.py"
+        before = stamp.read_bytes()
+        backup = self.install_dir.parent / ".suncomm-control-center.backup.999998"
+        self.install_dir.rename(backup)
+        self.assertFalse(self.install_dir.exists())
+        failed = self.run_install(extra_env={"SUNCOMM_INSTALL_TEST_FAIL": "stage"})
+        self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
+        self.assertTrue(self.install_dir.is_dir())
+        self.assertEqual(stamp.read_bytes(), before)
+        self.assertFalse(backup.exists())
 
     def test_mid_copy_failure_leaves_existing_install(self):
         first = self.run_install()
