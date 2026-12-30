@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center (suncomm-ui v1.7.1)
+Liberalis Control Center (liberalis-control-center v1.7.2)
 Desktop app for the Suncomm O8 Ultra
 (OpenWrt MT7981BA + Quectel RM551E-GL Snapdragon X75 5G CPE).
 
@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 
 WATCHDOG_ARM_DISABLED_MSG = ("Connectivity Watchdog live arming is disabled in this release (preview only; the background "
                             "monitoring loop ships in a later release). Other preview settings can still be saved with enabled: false.")
@@ -78,8 +78,12 @@ def resource_root() -> Path:
 
 
 STATIC_DIR = resource_root() / "static"
-CONFIG_DIR = Path.home() / ".config" / "suncomm-ui"
+APP_NAME = "Liberalis Control Center"
+CONFIG_DIRNAME = "liberalis-control-center"
+LEGACY_CONFIG_DIRNAME = "suncomm-ui"
+CONFIG_DIR = Path.home() / ".config" / CONFIG_DIRNAME
 CONFIG_PATH = CONFIG_DIR / "config.json"
+MIGRATE_TMP_SUFFIX = ".migrating"
 
 NR5G_BANDS = [1, 2, 3, 5, 7, 8, 12, 13, 14, 18, 20, 25, 26, 28, 29, 30, 38, 40, 41, 48, 66, 70, 71, 75, 76, 77, 78, 79]
 LTE_BANDS = [1, 2, 3, 4, 5, 7, 8, 12, 13, 14, 17, 18, 19, 20, 25, 26, 28, 29, 30, 32, 34, 38, 39, 40, 41, 42, 43, 46, 48, 66, 71]
@@ -966,7 +970,132 @@ def _sanitize_loaded_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return cfg
 
 
+def default_config_dir() -> Path:
+    return Path.home() / ".config" / CONFIG_DIRNAME
+
+
+def legacy_config_dirs() -> list[Path]:
+    """Old settings folders used before the Liberalis Control Center rename."""
+    home = Path.home()
+    dirs = [home / ".config" / LEGACY_CONFIG_DIRNAME]
+    # Windows and macOS builds of the previous app also stored settings under ~/.config.
+    if os.name == "nt":
+        profile = os.environ.get("USERPROFILE")
+        if profile:
+            dirs.append(Path(profile) / ".config" / LEGACY_CONFIG_DIRNAME)
+    seen: set[Path] = set()
+    unique: list[Path] = []
+    for path in dirs:
+        resolved = path
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        unique.append(path)
+    return unique
+
+
+def _chmod_like(src: Path, dest: Path) -> None:
+    try:
+        os.chmod(dest, stat.S_IMODE(src.stat().st_mode))
+    except OSError:
+        pass
+
+
+def _copy_file_preserving_mode(src: Path, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name("." + dest.name + MIGRATE_TMP_SUFFIX)
+    if tmp.exists():
+        tmp.unlink()
+    mode = stat.S_IMODE(src.stat().st_mode)
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(src.read_bytes())
+            fh.flush()
+            os.fsync(fh.fileno())
+    except Exception:
+        tmp.unlink(missing_ok=True)
+        raise
+    os.chmod(tmp, mode)
+    tmp.replace(dest)
+    _chmod_like(src, dest)
+    try:
+        os.utime(dest, ns=(src.stat().st_atime_ns, src.stat().st_mtime_ns))
+    except OSError:
+        pass
+
+
+def _cleanup_migrate_temps(dest_dir: Path) -> None:
+    if not dest_dir.is_dir():
+        return
+    for leftover in dest_dir.rglob("*" + MIGRATE_TMP_SUFFIX):
+        try:
+            leftover.unlink()
+        except OSError:
+            pass
+
+
+def migrate_legacy_settings(
+    legacy_dir: Path | None = None,
+    dest_dir: Path | None = None,
+    interrupt_after: int | None = None,
+) -> dict[str, Any]:
+    """Copy settings from the previous suncomm-ui folder into the new config folder.
+
+    Copies files rather than moving them, keeps the original permission bits,
+    never overwrites a newer file already in the new folder, and is safe to run
+    twice. An interrupted copy leaves only temporary files, which the next run
+    finishes or replaces.
+    """
+    dest = Path(dest_dir) if dest_dir is not None else CONFIG_DIR
+    sources = [Path(legacy_dir)] if legacy_dir is not None else legacy_config_dirs()
+    copied = 0
+    skipped = 0
+    _cleanup_migrate_temps(dest)
+    for legacy in sources:
+        if not legacy.is_dir():
+            continue
+        dest.mkdir(parents=True, exist_ok=True)
+        _chmod_like(legacy, dest)
+        for src in sorted(legacy.rglob("*")):
+            if src.name.endswith(MIGRATE_TMP_SUFFIX):
+                continue
+            rel = src.relative_to(legacy)
+            target = dest / rel
+            if src.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                _chmod_like(src, target)
+                continue
+            if not src.is_file():
+                continue
+            if target.exists():
+                try:
+                    if target.stat().st_mtime >= src.stat().st_mtime:
+                        skipped += 1
+                        continue
+                except OSError:
+                    skipped += 1
+                    continue
+            _copy_file_preserving_mode(src, target)
+            copied += 1
+            if interrupt_after is not None and copied >= interrupt_after:
+                raise RuntimeError("simulated interrupted settings copy")
+    return {"copied": copied, "skipped": skipped, "dest": str(dest)}
+
+
+def migrate_legacy_settings_if_needed() -> None:
+    """Run the one-time copy only for the real user config folder."""
+    try:
+        if CONFIG_DIR.resolve() != default_config_dir().resolve():
+            return
+    except OSError:
+        if CONFIG_DIR != default_config_dir():
+            return
+    migrate_legacy_settings()
+
+
 def load_config() -> dict[str, Any]:
+    migrate_legacy_settings_if_needed()
     cfg = default_config()
     if CONFIG_PATH.exists():
         try:
@@ -3198,7 +3327,7 @@ class SuncommApp:
     def build_snapshot(self) -> dict[str, Any]:
         c = self.get_client()
         return {
-            "app": "suncomm-ui",
+            "app": "liberalis-control-center",
             "version": APP_VERSION,
             "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
             "mode": self.cfg.get("mode", "demo"),
@@ -3218,9 +3347,9 @@ class SuncommApp:
 # ---------------------------------------------------------------------------
 DEFAULT_BRANDING = {
     "theme": "plain",
-    "app_name": "Suncomm Control Center",
+    "app_name": "Liberalis Control Center",
     "brand_line": "",
-    "tagline": "For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel.",
+    "tagline": "For the Suncomm O8 Ultra. Independent project, not affiliated with or endorsed by Suncomm. Suncomm is a trademark of its owner.",
     "logo": "router",
     "logo_file": "brand/router-icon.svg",
     "accents": False,
@@ -3273,7 +3402,7 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
         if path == "/api/status":
             return _reply({
                 "ok": True,
-                "app": "suncomm-ui",
+                "app": "liberalis-control-center",
                 "version": APP_VERSION,
                 "mode": app.cfg.get("mode", "demo"),
                 "host": app.cfg.get("host", DEFAULT_HOST),
@@ -3310,7 +3439,7 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
                 return _reply({"ok": False, "error": "No probe report saved yet."}, status=404)
             raw = json.dumps(rep, indent=2).encode("utf-8")
             return ApiReply(200, raw=raw, content_type="application/json; charset=utf-8",
-                            disposition='attachment; filename="suncomm-probe-report.json"')
+                            disposition='attachment; filename="liberalis-probe-report.json"')
         if path == "/api/keep/merlin":
             q = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
             out = KeepController(app).merlin(q)
@@ -3336,7 +3465,7 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
             ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
             return _reply(
                 diag["json"],
-                extra_headers={"Content-Disposition": f'attachment; filename="suncomm-diagnostics-sanitized-{ts}.json"'},
+                extra_headers={"Content-Disposition": f'attachment; filename="liberalis-diagnostics-sanitized-{ts}.json"'},
             )
 
         if path == "/api/diagnostics/export.md":
@@ -3346,7 +3475,7 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
                 200,
                 raw=diag["markdown"].encode("utf-8"),
                 content_type="text/markdown; charset=utf-8",
-                disposition=f'attachment; filename="suncomm-diagnostics-sanitized-{ts}.md"',
+                disposition=f'attachment; filename="liberalis-diagnostics-sanitized-{ts}.md"',
             )
 
         if path == "/api/config":
@@ -3358,7 +3487,7 @@ def _dispatch_get(app: "SuncommApp", path: str, query: str) -> ApiReply:
             ts = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
             return _reply(
                 snap,
-                extra_headers={"Content-Disposition": f'attachment; filename="suncomm-snapshot-{ts}.json"'},
+                extra_headers={"Content-Disposition": f'attachment; filename="liberalis-snapshot-{ts}.json"'},
             )
 
         if path == "/api/at/history":
@@ -3667,7 +3796,7 @@ def make_handler(app: SuncommApp):
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Suncomm Control Center")
+    parser = argparse.ArgumentParser(description="Liberalis Control Center")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Local port (default {DEFAULT_PORT})")
     parser.add_argument("--demo", action="store_true", help="Start in interactive demo mode")
     parser.add_argument("--open", action="store_true", help="Open browser automatically")
@@ -3676,7 +3805,7 @@ def main(argv: list[str] | None = None) -> int:
     app = SuncommApp(force_demo=args.demo)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(app))
     url = f"http://127.0.0.1:{args.port}"
-    print(f"Suncomm Control Center v{APP_VERSION} listening on {url} (mode={app.cfg.get('mode')})", flush=True)
+    print(f"Liberalis Control Center v{APP_VERSION} listening on {url} (mode={app.cfg.get('mode')})", flush=True)
     if args.open:
         threading.Timer(0.4, lambda: webbrowser.open(url)).start()
     try:

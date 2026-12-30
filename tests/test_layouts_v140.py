@@ -112,7 +112,8 @@ class TestLayoutFrontend(unittest.TestCase):
         self.assertIn('setAttribute("data-layout"', self.js)
         self.assertIn('const LAYOUTS = ["classic", "merlin", "glinet", "noc", "luci"]', self.js)
         self.assertIn("localStorage.setItem(STORE_KEY", self.js)
-        self.assertIn("localStorage.getItem(STORE_KEY", self.js)
+        self.assertIn("localStorage.getItem(key)", self.js)
+        self.assertIn("LEGACY_STORE_KEY", self.js)
         self.assertIn('"/api/settings"', self.js)
         self.assertIn('method: "POST"', self.js)
         self.assertIn("ui().api(", self.js)  # goes through the shared SCC_API bridge
@@ -148,7 +149,7 @@ class TestLayoutFrontend(unittest.TestCase):
 
 class TestVersionAndWording(unittest.TestCase):
     def test_version_is_1_4_0(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.1")
+        self.assertEqual(ui.APP_VERSION, "1.7.2")
 
     def test_no_specific_router_model_names_anywhere(self):
         bad = re.compile("rap" + "ture|" + "be" + "98|gt-" + "be", re.I)

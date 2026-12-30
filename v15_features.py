@@ -1,6 +1,6 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""v1.5 features for Suncomm Control Center:
+"""v1.5 features for Liberalis Control Center:
 - SignalHistoryStore: SQLite signal history + automatic tower/band change event log
 - build_sanitized_diagnostics: strict redacting diagnostic snapshot (Markdown + JSON)
 - WatchdogController: connectivity watchdog with hard anti-bootloop guardrails
@@ -627,7 +627,7 @@ def build_sanitized_diagnostics(
     sim_mode = sim.get("mode") or "unknown"
 
     raw_doc = {
-        "app": "Suncomm Control Center",
+        "app": "Liberalis Control Center",
         "version": app_version,
         "generated_at_utc": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "connection_mode": mode,

@@ -166,15 +166,15 @@ class TestDesktopBridge(Base):
     def test_download_files(self):
         st, name, raw, err = self.bridge.file_for("/api/snapshot")
         self.assertEqual(st, 200)
-        self.assertTrue(name.startswith("suncomm-snapshot-"))
-        self.assertEqual(json.loads(raw)["app"], "suncomm-ui")
+        self.assertTrue(name.startswith("liberalis-snapshot-"))
+        self.assertEqual(json.loads(raw)["app"], "liberalis-control-center")
         st, name, raw, err = self.bridge.file_for("/api/keep/report")
         self.assertEqual(st, 404)
         self.assertTrue(err)
         self.bridge.call("POST", "/api/keep/probe", {})
         st, name, raw, err = self.bridge.file_for("/api/keep/report")
         self.assertEqual(st, 200)
-        self.assertEqual(name, "suncomm-probe-report.json")
+        self.assertEqual(name, "liberalis-probe-report.json")
         st, name, raw, err = self.bridge.file_for("/api/keep/merlin?download=1")
         self.assertEqual(st, 200)
         self.assertEqual(name, "keep-suncomm-reachable.sh")
@@ -195,7 +195,7 @@ class TestDesktopBridge(Base):
         with mock.patch.dict(sys.modules, {"webview": fake}):
             r = self.bridge.download("/api/snapshot")
         self.assertTrue(r["ok"], r)
-        self.assertEqual(json.loads(target.read_text())["app"], "suncomm-ui")
+        self.assertEqual(json.loads(target.read_text())["app"], "liberalis-control-center")
 
     def test_download_cancel(self):
         class Win:
@@ -265,8 +265,8 @@ class TestDesktopBridge(Base):
 class TestBrandingAndPages(unittest.TestCase):
     def test_branding_file(self):
         b = json.loads((ROOT / "branding.json").read_text())
-        self.assertEqual(b["app_name"], "Suncomm Control Center")
-        self.assertEqual(b["tagline"], "For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel.")
+        self.assertEqual(b["app_name"], "Liberalis Control Center")
+        self.assertEqual(b["tagline"], "For the Suncomm O8 Ultra. Independent project, not affiliated with or endorsed by Suncomm. Suncomm is a trademark of its owner.")
         self.assertEqual(b["theme"], "plain")
         loaded = ui.load_branding()
         self.assertEqual(loaded["theme"], b["theme"])
@@ -301,7 +301,7 @@ class TestBrandingAndPages(unittest.TestCase):
 
     def test_legal_line_present(self):
         html = (STATIC / "index.html").read_text()
-        self.assertIn("For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel.", html)
+        self.assertIn("For the Suncomm O8 Ultra. Independent project, not affiliated with or endorsed by Suncomm. Suncomm is a trademark of its owner.", html)
 
     def test_no_box_paths_in_tests(self):
         for f in HERE.glob("test_*.py"):
@@ -310,7 +310,7 @@ class TestBrandingAndPages(unittest.TestCase):
         self.assertTrue((HERE / "fixtures" / "keep-suncomm-reachable.sh").is_file())
 
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.1")
+        self.assertEqual(ui.APP_VERSION, "1.7.2")
 
 
 if __name__ == "__main__":

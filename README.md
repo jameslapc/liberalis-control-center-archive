@@ -1,14 +1,18 @@
 # Liberalis Control Center
 
-Liberalis Control Center is a desktop app for the Suncomm O8 Ultra 5G router. It shows how the router is doing and keeps working in IP passthrough.
-
-It was called Suncomm Control Center until December 2026. The app and its files still show the old name until the rename is merged.
+Liberalis Control Center is a desktop app that shows how a Suncomm O8 Ultra 5G router is doing and keeps working while the router is in IP passthrough.
 
 This is still being tested and has no release yet. Changing router settings can drop your internet connection, so use it at your own risk.
 
-Independent project, not affiliated with or endorsed by Suncomm or Quectel; Suncomm is a trademark of its owner.
+Independent project, not affiliated with or endorsed by Suncomm or Quectel. Suncomm is a trademark of its owner.
 
 Release notes are in [CHANGELOG.md](CHANGELOG.md).
+
+## Supported platforms
+
+- **Linux:** AppImage, the primary tested desktop.
+- **Windows:** experimental until real-hardware testing is done.
+- **macOS:** Apple Silicon / arm64 only, experimental until real-hardware testing is done.
 
 ## What it does
 
@@ -53,37 +57,39 @@ There are no downloads yet. The steps below are for the first release. Files wil
 
 ### Windows (experimental)
 
-1. Download `SuncommControlCenter-Setup-<version>.exe`.
+1. Download `LiberalisControlCenter-Setup-<version>.exe`.
 2. Double-click the file.
 3. Windows SmartScreen will likely show **Windows protected your PC** and **Unknown publisher**, because the setup file is unsigned. Click **More info**, then **Run anyway**.
 4. Follow the setup window. It installs for your user only, so Windows should not ask for an administrator password. If the Microsoft Edge WebView2 Runtime is missing, setup installs it for your user.
 5. Leave **Create a desktop shortcut** unchecked unless you want one. The Start Menu shortcut is always created.
-6. Open **Suncomm Control Center** from the Start Menu.
+6. Open **Liberalis Control Center** from the Start Menu.
 
-To uninstall, open **Settings → Apps → Installed apps**, choose **Suncomm Control Center**, and uninstall. Setup asks whether to also delete your settings. The default answer is No, so router passwords and preferences stay unless you choose Yes.
+To uninstall, open **Settings → Apps → Installed apps**, choose **Liberalis Control Center**, and uninstall. Setup asks whether to also delete your settings. The default answer is No, so router passwords and preferences stay unless you choose Yes.
 
 ### macOS Apple Silicon / arm64 only (experimental)
 
-1. Download `SuncommControlCenter-<version>-macos-arm64.dmg`.
+1. Download `LiberalisControlCenter-<version>-macos-arm64.dmg`.
 2. Double-click the disk image.
-3. Drag **Suncomm Control Center** onto the **Applications** folder in that window.
-4. Open **Suncomm Control Center** from Applications.
-5. The first launch is blocked because the app is not notarized. The dialog reads: **"Suncomm Control Center" Not Opened. Apple could not verify "Suncomm Control Center" is free of malware**. Click **Done**.
-6. Open **System Settings → Privacy & Security**, then click **Open Anyway** next to the Suncomm Control Center message. macOS asks for your administrator password or Touch ID. Confirm **Open**.
+3. Drag **Liberalis Control Center** onto the **Applications** folder in that window.
+4. Open **Liberalis Control Center** from Applications.
+5. The first launch is blocked because the app is not notarized. The dialog reads: **"Liberalis Control Center" Not Opened. Apple could not verify "Liberalis Control Center" is free of malware**. Click **Done**.
+6. Open **System Settings → Privacy & Security**, then click **Open Anyway** next to the Liberalis Control Center message. macOS asks for your administrator password or Touch ID. Confirm **Open**.
 
-To uninstall, drag **Suncomm Control Center** from Applications to the Trash. Saved settings stay in `~/.config/suncomm-ui` unless you delete that folder yourself.
+To uninstall, drag **Liberalis Control Center** from Applications to the Trash. Saved settings stay in `~/.config/liberalis-control-center` unless you delete that folder yourself.
 
 ### Linux
 
-1. Download `SuncommControlCenter-<version>-x86_64.AppImage`.
+1. Download `LiberalisControlCenter-<version>-x86_64.AppImage`.
 2. Right-click the file, open **Properties**, and turn on **Allow executing as program**. On some file managers the checkbox is **Allow executing file as program**.
-3. Double-click the AppImage to start Suncomm Control Center.
+3. Double-click the AppImage to start Liberalis Control Center.
 
 The AppImage tries to open a desktop window. If this computer does not have the window toolkit, it opens in your browser instead.
 
-To uninstall, delete the AppImage. Saved settings stay in `~/.config/suncomm-ui` unless you delete that folder yourself.
+To uninstall, delete the AppImage. Saved settings stay in `~/.config/liberalis-control-center` unless you delete that folder yourself.
 
 Each release also includes `SHA256SUMS.txt`, `LICENSE`, `OFL.txt`, and `THIRD_PARTY_NOTICES.txt`.
+
+On first run, settings from an older install are copied into `~/.config/liberalis-control-center`. The previous settings folder is left in place.
 
 ## Demo mode
 
@@ -118,7 +124,7 @@ Open an issue at [GitHub Issues](https://github.com/jameslapc/liberalis-control-
 Created and directed by jameslapc.
 Code written with Grok (xAI). Code review and security testing with Claude (Anthropic).
 
-This is an independent project. It is not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic.
+This is an independent project. It is not affiliated with or endorsed by Suncomm, Quectel, xAI or Anthropic. Suncomm is a trademark of its owner.
 
 The passthrough idea was inspired by QModem by FUjr ([QModem](https://github.com/FUjr/QModem)), pointed out via ElReyDeHotspot / Chester Tech Repairs ([LettucePi-K45](https://github.com/ElReyDeHotspot/LettucePi-K45)). No code from either was used.
 

@@ -1,6 +1,6 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Remove the current-user install of Suncomm Control Center on Windows.
+# Remove the current-user install of Liberalis Control Center on Windows.
 # Saved router settings are kept unless you pass -PurgeConfig.
 #
 #   powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
@@ -11,9 +11,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$AppName = "Suncomm Control Center"
-$InstallDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenter"
-$ConfigDir = Join-Path $HOME ".config\suncomm-ui"
+$AppName = "Liberalis Control Center"
+$LegacyAppName = "Suncomm Control Center"
+$InstallDir = Join-Path $env:LOCALAPPDATA "LiberalisControlCenter"
+$LegacyInstallDir = Join-Path $env:LOCALAPPDATA "SuncommControlCenter"
+$ConfigDir = Join-Path $HOME ".config\liberalis-control-center"
+$LegacyConfigDir = Join-Path $HOME ".config\suncomm-ui"
 
 function Remove-IfPresent([string]$Path) {
     if (Test-Path $Path) {
@@ -25,22 +28,33 @@ function Remove-IfPresent([string]$Path) {
 }
 
 $removed = $false
-$startLnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$AppName.lnk"
-$deskLnk = Join-Path ([Environment]::GetFolderPath("Desktop")) "$AppName.lnk"
-if (Remove-IfPresent $startLnk) { $removed = $true }
-if (Remove-IfPresent $deskLnk) { $removed = $true }
+$startMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+$desktop = [Environment]::GetFolderPath("Desktop")
+foreach ($name in @($AppName, $LegacyAppName)) {
+    if (Remove-IfPresent (Join-Path $startMenu "$name.lnk")) { $removed = $true }
+    if (Remove-IfPresent (Join-Path $desktop "$name.lnk")) { $removed = $true }
+    if (Remove-IfPresent (Join-Path $startMenu $name)) { $removed = $true }
+}
 if (Test-Path $InstallDir) {
-    $marker = Join-Path $InstallDir ".suncomm-control-center-install"
+    $marker = Join-Path $InstallDir ".liberalis-control-center-install"
     $entries = @(Get-ChildItem -Force $InstallDir -ErrorAction SilentlyContinue)
     if ($entries.Count -gt 0 -and -not (Test-Path $marker)) {
-        Write-Error "Refusing to delete $InstallDir because it is not a Suncomm Control Center install (missing .suncomm-control-center-install)."
+        Write-Error "Refusing to delete $InstallDir because it is not a Liberalis Control Center install (missing .liberalis-control-center-install)."
         exit 1
     }
     if (Remove-IfPresent $InstallDir) { $removed = $true }
 }
+if (Test-Path $LegacyInstallDir) {
+    $legacyMarker = Join-Path $LegacyInstallDir ".suncomm-control-center-install"
+    $legacyExe = Join-Path $LegacyInstallDir "SuncommControlCenter.exe"
+    if ((Test-Path $legacyMarker) -or (Test-Path $legacyExe)) {
+        if (Remove-IfPresent $LegacyInstallDir) { $removed = $true }
+    }
+}
 
 if ($PurgeConfig) {
     if (Remove-IfPresent $ConfigDir) { $removed = $true }
+    if (Remove-IfPresent $LegacyConfigDir) { $removed = $true }
     Write-Host "Removed saved settings in $ConfigDir."
 } else {
     Write-Host "Saved settings in $ConfigDir were kept."
@@ -48,7 +62,7 @@ if ($PurgeConfig) {
 }
 
 if (-not $removed) {
-    Write-Host "Suncomm Control Center does not appear to be installed."
+    Write-Host "Liberalis Control Center does not appear to be installed."
 } else {
-    Write-Host "Suncomm Control Center has been uninstalled."
+    Write-Host "Liberalis Control Center has been uninstalled."
 }

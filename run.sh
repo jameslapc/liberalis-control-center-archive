@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Starts Suncomm Control Center.
+# Starts Liberalis Control Center.
 # Usage: ./run.sh                 desktop window
 #        ./run.sh --demo          desktop window in demo mode
 #        ./run.sh --browser       browser mode on http://127.0.0.1:8790 (this computer only)
@@ -16,4 +16,4 @@ if [ "${1:-}" = "--browser" ]; then
   [ -x "$HERE/desktop-venv/bin/python" ] && PY="$HERE/desktop-venv/bin/python"
   exec "$PY" suncomm_ui.py --open "$@"
 fi
-exec ./SuncommControlCenter "$@"
+exec ./LiberalisControlCenter "$@"

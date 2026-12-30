@@ -1,8 +1,8 @@
 {
   "theme": "plain",
-  "app_name": "Suncomm Control Center",
+  "app_name": "Liberalis Control Center",
   "brand_line": "",
-  "tagline": "For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel.",
+  "tagline": "For the Suncomm O8 Ultra. Independent project, not affiliated with or endorsed by Suncomm. Suncomm is a trademark of its owner.",
   "logo": "router",
   "logo_file": "brand/router-icon.svg",
   "accents": false

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build a standalone Suncomm Control Center binary with PyInstaller.
+"""Build a standalone Liberalis Control Center binary with PyInstaller.
 
 Usage:
     python3 packaging/build.py
@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SPEC = ROOT / "packaging" / "suncomm_control_center.spec"
+SPEC = ROOT / "packaging" / "liberalis_control_center.spec"
 
 NOTICE_FILES = (
     "LICENSE",
@@ -122,8 +122,8 @@ def download_verified(url: str, dest: Path, expected: str) -> Path:
 
 
 def ensure_icons() -> tuple[Path, Path]:
-    png = ROOT / "packaging" / "icons" / "suncomm-control-center.png"
-    ico = ROOT / "packaging" / "icons" / "suncomm-control-center.ico"
+    png = ROOT / "packaging" / "icons" / "liberalis-control-center.png"
+    ico = ROOT / "packaging" / "icons" / "liberalis-control-center.ico"
     if not png.is_file() or not ico.is_file():
         run([sys.executable, str(ROOT / "packaging" / "make_icons.py")])
     return png, ico
@@ -179,14 +179,14 @@ def build_windows_setup(version: str, out_dir: Path) -> Path:
         [
             str(iscc),
             f"/DAppVersion={version}",
-            f"/DSourceExe={ROOT / 'dist' / 'SuncommControlCenter.exe'}",
+            f"/DSourceExe={ROOT / 'dist' / 'LiberalisControlCenter.exe'}",
             f"/DIconFile={ico}",
             f"/DWebView2Setup={webview2}",
             f"/DWebView2Sha256={WEBVIEW2_SHA256}",
             str(ROOT / "packaging" / "windows" / "suncomm.iss"),
         ]
     )
-    built = ROOT / "dist" / "release" / f"SuncommControlCenter-Setup-{version}.exe"
+    built = ROOT / "dist" / "release" / f"LiberalisControlCenter-Setup-{version}.exe"
     dest = out_dir / built.name
     if built.resolve() != dest.resolve():
         shutil.copy2(built, dest)
@@ -197,7 +197,7 @@ def build_windows_setup(version: str, out_dir: Path) -> Path:
 
 
 def build_macos_dmg(version: str, out_dir: Path) -> Path:
-    app = ROOT / "dist" / "Suncomm Control Center.app"
+    app = ROOT / "dist" / "Liberalis Control Center.app"
     if not app.is_dir():
         raise SystemExit(f"Expected macOS app bundle missing: {app}")
     stage = ROOT / "dist" / "dmg-stage"
@@ -213,7 +213,7 @@ def build_macos_dmg(version: str, out_dir: Path) -> Path:
     subprocess.check_call(["codesign", "--force", "--deep", "-s", "-", str(stage / app.name)])
     copy_notices(stage)
     os.symlink("/Applications", stage / "Applications")
-    dest = out_dir / f"SuncommControlCenter-{version}-macos-arm64.dmg"
+    dest = out_dir / f"LiberalisControlCenter-{version}-macos-arm64.dmg"
     if dest.exists():
         dest.unlink()
     subprocess.check_call(
@@ -221,7 +221,7 @@ def build_macos_dmg(version: str, out_dir: Path) -> Path:
             "hdiutil",
             "create",
             "-volname",
-            "Suncomm Control Center",
+            "Liberalis Control Center",
             "-srcfolder",
             str(stage),
             "-ov",
@@ -235,7 +235,7 @@ def build_macos_dmg(version: str, out_dir: Path) -> Path:
 
 
 def build_linux_appimage(version: str, out_dir: Path) -> Path:
-    binary = ROOT / "dist" / "SuncommControlCenter"
+    binary = ROOT / "dist" / "LiberalisControlCenter"
     if not binary.is_file():
         raise SystemExit(f"Expected Linux binary missing: {binary}")
     png, _ico = ensure_icons()
@@ -249,17 +249,17 @@ def build_linux_appimage(version: str, out_dir: Path) -> Path:
     (appdir / "usr" / "bin").mkdir(parents=True)
     (appdir / "usr" / "share" / "applications").mkdir(parents=True)
     (appdir / "usr" / "share" / "icons" / "hicolor" / "128x128" / "apps").mkdir(parents=True)
-    shutil.copy2(binary, appdir / "usr" / "bin" / "SuncommControlCenter")
-    (appdir / "usr" / "bin" / "SuncommControlCenter").chmod(0o755)
+    shutil.copy2(binary, appdir / "usr" / "bin" / "LiberalisControlCenter")
+    (appdir / "usr" / "bin" / "LiberalisControlCenter").chmod(0o755)
     shutil.copy2(ROOT / "packaging" / "linux" / "AppRun", appdir / "AppRun")
     (appdir / "AppRun").chmod(0o755)
-    desktop = ROOT / "packaging" / "linux" / "suncomm-control-center.desktop"
-    shutil.copy2(desktop, appdir / "suncomm-control-center.desktop")
-    shutil.copy2(desktop, appdir / "usr" / "share" / "applications" / "suncomm-control-center.desktop")
-    shutil.copy2(png, appdir / "suncomm-control-center.png")
-    shutil.copy2(png, appdir / "usr" / "share" / "icons" / "hicolor" / "128x128" / "apps" / "suncomm-control-center.png")
+    desktop = ROOT / "packaging" / "linux" / "liberalis-control-center.desktop"
+    shutil.copy2(desktop, appdir / "liberalis-control-center.desktop")
+    shutil.copy2(desktop, appdir / "usr" / "share" / "applications" / "liberalis-control-center.desktop")
+    shutil.copy2(png, appdir / "liberalis-control-center.png")
+    shutil.copy2(png, appdir / "usr" / "share" / "icons" / "hicolor" / "128x128" / "apps" / "liberalis-control-center.png")
     copy_notices(appdir)
-    dest = out_dir / f"SuncommControlCenter-{version}-x86_64.AppImage"
+    dest = out_dir / f"LiberalisControlCenter-{version}-x86_64.AppImage"
     if dest.exists():
         dest.unlink()
     env = dict(os.environ, ARCH="x86_64", APPIMAGE_EXTRACT_AND_RUN="1")
@@ -283,14 +283,14 @@ def tar_files(files: list[Path], dest: Path, arc_root: str) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build standalone Suncomm Control Center binaries")
+    parser = argparse.ArgumentParser(description="Build standalone Liberalis Control Center binaries")
     parser.add_argument("--out", default=str(ROOT / "dist" / "release"), help="Folder for packaged archives")
     parser.add_argument("--skip-pyinstaller", action="store_true", help="Only package existing dist/ output")
     parser.add_argument("--skip-gui", action="store_true", help="Skip the graphical installer, dmg, and AppImage")
     args = parser.parse_args(argv)
 
     version = read_app_version()
-    print(f"Building Suncomm Control Center {version}")
+    print(f"Building Liberalis Control Center {version}")
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -303,10 +303,10 @@ def main(argv: list[str] | None = None) -> int:
     platform = sys.platform
 
     if platform.startswith("win"):
-        exe = dist / "SuncommControlCenter.exe"
+        exe = dist / "LiberalisControlCenter.exe"
         if not exe.is_file():
             raise SystemExit(f"Expected Windows binary missing: {exe}")
-        archive = out_dir / "SuncommControlCenter-windows-x64.zip"
+        archive = out_dir / "LiberalisControlCenter-windows-x64.zip"
         zip_files([exe, *notices], archive)
         print(f"Wrote {archive}")
         if not args.skip_pyinstaller and not args.skip_gui:
@@ -314,10 +314,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if platform == "darwin":
-        app = dist / "Suncomm Control Center.app"
+        app = dist / "Liberalis Control Center.app"
         if not app.is_dir():
             raise SystemExit(f"Expected macOS app bundle missing: {app}")
-        archive = out_dir / "SuncommControlCenter-macos-arm64.zip"
+        archive = out_dir / "LiberalisControlCenter-macos-arm64.zip"
         extra = list(notices)
         for name in ("install.sh", "uninstall.sh"):
             src = ROOT / name
@@ -329,17 +329,17 @@ def main(argv: list[str] | None = None) -> int:
             build_macos_dmg(version, out_dir)
         return 0
 
-    binary = dist / "SuncommControlCenter"
+    binary = dist / "LiberalisControlCenter"
     if not binary.is_file():
         raise SystemExit(f"Expected Linux binary missing: {binary}")
     os.chmod(binary, 0o755)
-    archive = out_dir / "SuncommControlCenter-linux-x64.tar.gz"
+    archive = out_dir / "LiberalisControlCenter-linux-x64.tar.gz"
     extras = [binary, *notices]
     for name in ("install.sh", "uninstall.sh"):
         src = ROOT / name
         if src.is_file():
             extras.append(src)
-    tar_files(extras, archive, "SuncommControlCenter-linux-x64")
+    tar_files(extras, archive, "LiberalisControlCenter-linux-x64")
     print(f"Wrote {archive}")
     if not args.skip_pyinstaller and not args.skip_gui:
         build_linux_appimage(version, out_dir)

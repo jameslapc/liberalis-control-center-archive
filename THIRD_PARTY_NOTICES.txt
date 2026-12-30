@@ -1,4 +1,4 @@
-Suncomm Control Center — third-party notices
+Liberalis Control Center — third-party notices
 Copyright (C) 2026 jameslapc
 SPDX-License-Identifier: GPL-3.0-or-later
 

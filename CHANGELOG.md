@@ -1,6 +1,13 @@
 # Changelog
 
-Release notes for Liberalis Control Center, formerly Suncomm Control Center.
+Copyright (C) 2026 jameslapc
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Release notes for Liberalis Control Center.
+
+## New in v1.7.2
+
+- Renamed the app to Liberalis Control Center. Hardware references to the Suncomm O8 Ultra stay. Saved settings, login, and signal history are copied from the previous settings folder into `liberalis-control-center` on first run. Installers replace the previous app and shortcuts without deleting user settings.
 
 ## New in v1.7.1
 

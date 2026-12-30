@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Install Suncomm Control Center for the current user on Linux or macOS.
-# No administrator rights needed. Safe to re-run. Never touches ~/.config/suncomm-ui.
+# Install Liberalis Control Center for the current user on Linux or macOS.
+# No administrator rights needed. Safe to re-run. Never touches ~/.config/liberalis-control-center.
 #
 # From a clone or unzipped folder:
 #   ./install.sh
 # One-line install (latest GitHub Release, checksum-verified):
-#   curl -fsSL https://github.com/jameslapc/suncomm-control-center/releases/latest/download/install.sh | bash
+#   curl -fsSL https://github.com/jameslapc/liberalis-control-center/releases/latest/download/install.sh | bash
 set -euo pipefail
 
-APP_NAME="Suncomm Control Center"
-APP_ID="suncomm-control-center"
-MARKER_NAME=".suncomm-control-center-install"
-RELEASE_BASE="https://github.com/jameslapc/suncomm-control-center/releases/latest/download"
+APP_NAME="Liberalis Control Center"
+APP_ID="liberalis-control-center"
+MARKER_NAME=".liberalis-control-center-install"
+RELEASE_BASE="https://github.com/jameslapc/liberalis-control-center/releases/latest/download"
 MIN_PY_MAJOR=3
 MIN_PY_MINOR=10
 
@@ -64,11 +64,11 @@ os_name() {
 }
 
 linux_install_dir() {
-  echo "${XDG_DATA_HOME:-$HOME/.local/share}/suncomm-control-center"
+  echo "${XDG_DATA_HOME:-$HOME/.local/share}/liberalis-control-center"
 }
 
 macos_install_dir() {
-  echo "$HOME/Library/Application Support/SuncommControlCenter"
+  echo "$HOME/Library/Application Support/LiberalisControlCenter"
 }
 
 install_dir() {
@@ -117,7 +117,7 @@ dir_is_nonempty() {
 require_marker_or_empty() {
   local d=$1
   if dir_is_nonempty "$d" && [ ! -f "$d/$MARKER_NAME" ]; then
-    die "Refusing to replace $d because it is not a Suncomm Control Center install
+    die "Refusing to replace $d because it is not a Liberalis Control Center install
 (missing $MARKER_NAME). Move that folder aside and run the installer again."
   fi
 }
@@ -183,7 +183,7 @@ write_marker() {
   local version
   version=$(read_app_version "$dest")
   cat > "$dest/$MARKER_NAME" <<EOF
-suncomm-control-center
+liberalis-control-center
 version=${version}
 EOF
 }
@@ -191,7 +191,7 @@ EOF
 verify_staged() {
   local dest=$1
   [ -f "$dest/$MARKER_NAME" ] || die "Staged install is missing the marker file."
-  if [ -x "$dest/SuncommControlCenter.bin" ] || [ -f "$dest/suncomm_ui.py" ]; then
+  if [ -x "$dest/LiberalisControlCenter.bin" ] || [ -f "$dest/suncomm_ui.py" ]; then
     :
   else
     die "Staged install is incomplete."
@@ -228,7 +228,6 @@ Python 3.10 or newer is required, but it was not found.
 
 Install Python 3.10+ and run this installer again:
   Debian / Ubuntu:  install the python3 and python3-venv packages
-  Fedora:           install the python3 package
   Arch Linux:       install the python package
   macOS:            install Python from https://www.python.org/downloads/
                     or with Homebrew: brew install python
@@ -241,7 +240,6 @@ Python was found, but the venv module is missing, so an isolated environment
 cannot be created.
 
   Debian / Ubuntu:  install the python3-venv package
-  Fedora:           python3 already includes venv on most installs
   Arch Linux:       python includes venv
   macOS:            reinstall Python from https://www.python.org/downloads/
 EOF
@@ -253,17 +251,15 @@ The native desktop window toolkit was not found. The app is installed and will
 open in your browser on this computer instead (http://127.0.0.1:8790).
 
 To enable the desktop window later, install the WebKit / GTK packages for your
-system, then start Suncomm Control Center again:
+system, then start Liberalis Control Center again:
 
   Debian / Ubuntu:
     python3-gi gir1.2-webkit2-4.1 gir1.2-gtk-3.0
-  Fedora:
-    python3-gobject gtk3 webkit2gtk4.1
   Arch Linux:
     python-gobject webkit2gtk-4.1 gtk3
 
 You can also start browser mode yourself:
-  suncomm-control-center --browser
+  liberalis-control-center --browser
 EOF
 }
 
@@ -280,12 +276,12 @@ is_frozen_binary() {
 }
 
 download_source() {
-  DOWNLOAD_TMP=$(mktemp -d "${TMPDIR:-/tmp}/suncomm-install.XXXXXX")
-  info "Downloading the latest Suncomm Control Center release..."
+  DOWNLOAD_TMP=$(mktemp -d "${TMPDIR:-/tmp}/liberalis-install.XXXXXX")
+  info "Downloading the latest Liberalis Control Center release..."
   local archive_name
   case "$(os_name)" in
-    Darwin) archive_name="SuncommControlCenter-macos-arm64.zip" ;;
-    *) archive_name="SuncommControlCenter-linux-x64.tar.gz" ;;
+    Darwin) archive_name="LiberalisControlCenter-macos-arm64.zip" ;;
+    *) archive_name="LiberalisControlCenter-linux-x64.tar.gz" ;;
   esac
   local sums="$DOWNLOAD_TMP/SHA256SUMS.txt"
   local archive="$DOWNLOAD_TMP/$archive_name"
@@ -314,7 +310,7 @@ Clone the repository and run ./install.sh from that folder if no release is publ
     found=$candidate
     break
   done <<EOF
-$(find "$DOWNLOAD_TMP" -maxdepth 4 \( -name suncomm_ui.py -o -name SuncommControlCenter -o -name 'Suncomm Control Center.app' \) -print)
+$(find "$DOWNLOAD_TMP" -maxdepth 4 \( -name suncomm_ui.py -o -name LiberalisControlCenter -o -name 'Liberalis Control Center.app' \) -print)
 EOF
   [ -n "$found" ] || die "The downloaded archive did not contain the app files."
   if [ -d "$found" ]; then
@@ -340,7 +336,7 @@ resolve_source() {
       INSTALL_MODE=source
       return 0
     fi
-    if is_frozen_binary "$here/SuncommControlCenter" || is_frozen_binary "$here/SuncommControlCenter.bin"; then
+    if is_frozen_binary "$here/LiberalisControlCenter" || is_frozen_binary "$here/LiberalisControlCenter.bin"; then
       SOURCE_DIR=$here
       INSTALL_MODE=binary
       return 0
@@ -357,7 +353,7 @@ copy_source_files() {
   for name in \
     suncomm_ui.py desktop_app.py keepreach.py v15_features.py \
     wgconf.py branding.json requirements-desktop.txt \
-    run.sh SuncommControlCenter LICENSE README.md README.txt uninstall.sh install.sh \
+    run.sh LiberalisControlCenter LICENSE README.md README.txt uninstall.sh install.sh \
     THIRD_PARTY_NOTICES.txt OFL.txt
   do
     if [ -f "$src/$name" ]; then
@@ -367,7 +363,7 @@ copy_source_files() {
   rm -rf "$dest/static"
   cp -R "$src/static" "$dest/static"
   copy_notices "$dest" "$src"
-  chmod +x "$dest/run.sh" "$dest/SuncommControlCenter" "$dest/desktop_app.py" "$dest/suncomm_ui.py" 2>/dev/null || true
+  chmod +x "$dest/run.sh" "$dest/LiberalisControlCenter" "$dest/desktop_app.py" "$dest/suncomm_ui.py" 2>/dev/null || true
   if [ -f "$dest/uninstall.sh" ]; then
     chmod +x "$dest/uninstall.sh"
   fi
@@ -380,12 +376,12 @@ copy_binary_files() {
   local dest=$1
   local src=$2
   mkdir -p "$dest"
-  if is_frozen_binary "$src/SuncommControlCenter.bin"; then
-    cp "$src/SuncommControlCenter.bin" "$dest/SuncommControlCenter.bin"
-    chmod +x "$dest/SuncommControlCenter.bin"
-  elif is_frozen_binary "$src/SuncommControlCenter"; then
-    cp "$src/SuncommControlCenter" "$dest/SuncommControlCenter.bin"
-    chmod +x "$dest/SuncommControlCenter.bin"
+  if is_frozen_binary "$src/LiberalisControlCenter.bin"; then
+    cp "$src/LiberalisControlCenter.bin" "$dest/LiberalisControlCenter.bin"
+    chmod +x "$dest/LiberalisControlCenter.bin"
+  elif is_frozen_binary "$src/LiberalisControlCenter"; then
+    cp "$src/LiberalisControlCenter" "$dest/LiberalisControlCenter.bin"
+    chmod +x "$dest/LiberalisControlCenter.bin"
   else
     die "No standalone binary was found next to this installer."
   fi
@@ -405,7 +401,7 @@ make_stage_dir() {
   local parent
   parent=$(dirname "$dest")
   mkdir -p "$parent"
-  STAGE_DIR=$(mktemp -d "$parent/.suncomm-control-center.stage.XXXXXX")
+  STAGE_DIR=$(mktemp -d "$parent/.liberalis-control-center.stage.XXXXXX")
 }
 
 atomic_swap() {
@@ -414,7 +410,7 @@ atomic_swap() {
   parent=$(dirname "$dest")
   BACKUP_DIR=""
   if [ -e "$dest" ]; then
-    BACKUP_DIR="$parent/.suncomm-control-center.backup.$$"
+    BACKUP_DIR="$parent/.liberalis-control-center.backup.$$"
     mv "$dest" "$BACKUP_DIR" || die "Could not move the existing install aside. The previous install was left unchanged."
   fi
   if mv "$STAGE_DIR" "$dest"; then
@@ -468,7 +464,7 @@ setup_venv() {
 
 gui_available() {
   local dest=$1
-  if [ -x "$dest/SuncommControlCenter.bin" ]; then
+  if [ -x "$dest/LiberalisControlCenter.bin" ]; then
     return 0
   fi
   [ -x "$dest/.venv/bin/python" ] || return 1
@@ -477,11 +473,11 @@ gui_available() {
 
 write_linux_launcher() {
   local dest=$1
-  cat > "$dest/SuncommControlCenter" <<'LAUNCH'
+  cat > "$dest/LiberalisControlCenter" <<'LAUNCH'
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Starts the installed Suncomm Control Center.
+# Starts the installed Liberalis Control Center.
 set -euo pipefail
 script_dir() {
   local src=$1
@@ -497,8 +493,8 @@ script_dir() {
   cd -P "$(dirname "$src")" && pwd
 }
 HERE="$(script_dir "$0")"
-if [ -x "$HERE/SuncommControlCenter.bin" ]; then
-  exec "$HERE/SuncommControlCenter.bin" "$@"
+if [ -x "$HERE/LiberalisControlCenter.bin" ]; then
+  exec "$HERE/LiberalisControlCenter.bin" "$@"
 fi
 PY="$HERE/.venv/bin/python"
 if [ ! -x "$PY" ]; then
@@ -523,7 +519,7 @@ fi
 echo "Desktop window toolkit not found; opening browser mode on http://127.0.0.1:8790" >&2
 exec "$PY" "$HERE/suncomm_ui.py" --open --port 8790 "${ARGS[@]+"${ARGS[@]}"}"
 LAUNCH
-  chmod +x "$dest/SuncommControlCenter"
+  chmod +x "$dest/LiberalisControlCenter"
 }
 
 install_linux_desktop() {
@@ -534,30 +530,30 @@ install_linux_desktop() {
   mkdir -p "$app_dir" "$icon_dir" "$bin_dir"
   local icon_src="$dest/static/brand/router-icon.svg"
   if [ -f "$icon_src" ]; then
-    cp "$icon_src" "$icon_dir/suncomm-control-center.svg"
+    cp "$icon_src" "$icon_dir/liberalis-control-center.svg"
   fi
-  local icon_line="Icon=$icon_dir/suncomm-control-center.svg"
-  if [ ! -f "$icon_dir/suncomm-control-center.svg" ]; then
+  local icon_line="Icon=$icon_dir/liberalis-control-center.svg"
+  if [ ! -f "$icon_dir/liberalis-control-center.svg" ]; then
     icon_line="Icon=network-server"
   fi
-  cat > "$app_dir/suncomm-control-center.desktop" <<DESK
+  cat > "$app_dir/liberalis-control-center.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=Suncomm Control Center
+Name=Liberalis Control Center
 Comment=Signal, aiming, bands, devices, SIM and passthrough for the Suncomm O8 Ultra
-Exec="$dest/SuncommControlCenter"
+Exec="$dest/LiberalisControlCenter"
 Icon=${icon_line#Icon=}
 Terminal=false
 Categories=Network;
 Keywords=suncomm;5g;modem;router;
 DESK
-  chmod 644 "$app_dir/suncomm-control-center.desktop"
-  ln -sfn "$dest/SuncommControlCenter" "$bin_dir/suncomm-control-center"
+  chmod 644 "$app_dir/liberalis-control-center.desktop"
+  ln -sfn "$dest/LiberalisControlCenter" "$bin_dir/liberalis-control-center"
   if need_cmd update-desktop-database; then
     update-desktop-database "$app_dir" >/dev/null 2>&1 || true
   fi
-  info "Installed menu entry: $app_dir/suncomm-control-center.desktop"
-  info "Installed command:    $bin_dir/suncomm-control-center"
+  info "Installed menu entry: $app_dir/liberalis-control-center.desktop"
+  info "Installed command:    $bin_dir/liberalis-control-center"
   case ":$PATH:" in
     *":$bin_dir:"*) ;;
     *) info "Note: $bin_dir is not on your PATH. You can still open the app from the applications menu." ;;
@@ -566,7 +562,7 @@ DESK
 
 install_macos_app() {
   local dest=$1
-  local app="$HOME/Applications/Suncomm Control Center.app"
+  local app="$HOME/Applications/Liberalis Control Center.app"
   local version
   version=$(read_app_version "$dest")
   [ -n "$version" ] || version="0"
@@ -577,11 +573,11 @@ install_macos_app() {
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Suncomm Control Center</string>
+  <string>Liberalis Control Center</string>
   <key>CFBundleDisplayName</key>
-  <string>Suncomm Control Center</string>
+  <string>Liberalis Control Center</string>
   <key>CFBundleIdentifier</key>
-  <string>local.suncomm.controlcenter</string>
+  <string>local.liberalis.controlcenter</string>
   <key>CFBundleVersion</key>
   <string>$version</string>
   <key>CFBundleShortVersionString</key>
@@ -589,7 +585,7 @@ install_macos_app() {
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleExecutable</key>
-  <string>SuncommControlCenter</string>
+  <string>LiberalisControlCenter</string>
   <key>LSMinimumSystemVersion</key>
   <string>11.0</string>
   <key>NSHighResolutionCapable</key>
@@ -597,14 +593,14 @@ install_macos_app() {
 </dict>
 </plist>
 PLIST
-  cat > "$app/Contents/MacOS/SuncommControlCenter" <<EOF
+  cat > "$app/Contents/MacOS/LiberalisControlCenter" <<EOF
 #!/usr/bin/env bash
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 DEST="$dest"
-if [ -x "\$DEST/SuncommControlCenter.bin" ]; then
-  exec "\$DEST/SuncommControlCenter.bin" "\$@"
+if [ -x "\$DEST/LiberalisControlCenter.bin" ]; then
+  exec "\$DEST/LiberalisControlCenter.bin" "\$@"
 fi
 PY="\$DEST/.venv/bin/python"
 if [ ! -x "\$PY" ]; then
@@ -615,28 +611,47 @@ if "\$PY" "\$DEST/desktop_app.py" --check >/dev/null 2>&1; then
 fi
 exec "\$PY" "\$DEST/suncomm_ui.py" --open --port 8790 "\$@"
 EOF
-  chmod +x "$app/Contents/MacOS/SuncommControlCenter"
+  chmod +x "$app/Contents/MacOS/LiberalisControlCenter"
   mkdir -p "$HOME/.local/bin"
-  ln -sfn "$dest/SuncommControlCenter" "$HOME/.local/bin/suncomm-control-center"
+  ln -sfn "$dest/LiberalisControlCenter" "$HOME/.local/bin/liberalis-control-center"
   info "Installed app bundle: $app"
-  info "Installed command:    $HOME/.local/bin/suncomm-control-center"
+  info "Installed command:    $HOME/.local/bin/liberalis-control-center"
+}
+
+remove_legacy_install() {
+  # Replace the previous Suncomm Control Center install and shortcuts.
+  # User settings stay in place; the app copies them on first run.
+  local app_dir="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+  local icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
+  local old_linux="${XDG_DATA_HOME:-$HOME/.local/share}/suncomm-control-center"
+  local old_macos="$HOME/Library/Application Support/SuncommControlCenter"
+  rm -f "$app_dir/suncomm-control-center.desktop" "$icon_dir/suncomm-control-center.svg" \
+        "$HOME/.local/bin/suncomm-control-center" \
+        "$app_dir/suncomm-ui.desktop" "$icon_dir/suncomm-ui.svg" "$HOME/.local/bin/suncomm-ui"
+  rm -rf "$HOME/Applications/Suncomm Control Center.app"
+  if [ -d "$old_linux" ] && [ -f "$old_linux/.suncomm-control-center-install" ]; then
+    rm -rf "$old_linux"
+  fi
+  if [ -d "$old_macos" ] && [ -f "$old_macos/.suncomm-control-center-install" ]; then
+    rm -rf "$old_macos"
+  fi
 }
 
 print_done() {
   local dest=$1
   echo
-  info "Suncomm Control Center is installed in:"
+  info "Liberalis Control Center is installed in:"
   info "  $dest"
-  info "Your router settings in ~/.config/suncomm-ui were left unchanged."
+  info "Your router settings in ~/.config/liberalis-control-center were left unchanged."
   echo
   if [ "$(os_name)" = "Darwin" ]; then
-    info "Open it from Applications → Suncomm Control Center,"
-    info "or run:  suncomm-control-center --demo"
+    info "Open it from Applications → Liberalis Control Center,"
+    info "or run:  liberalis-control-center --demo"
   else
     info "Open it from your applications menu, or run:"
-    info "  suncomm-control-center --demo"
+    info "  liberalis-control-center --demo"
   fi
-  info "Browser mode:  suncomm-control-center --browser --demo"
+  info "Browser mode:  liberalis-control-center --browser --demo"
   info "Uninstall:     $dest/uninstall.sh"
 }
 
@@ -699,7 +714,7 @@ Run the installer from a clone or extracted folder outside the install directory
   # Never create or rewrite the user's router settings.
   if [ "$(os_name)" = "Darwin" ]; then
     # Also drop a source-style launcher in the install dir for the CLI symlink.
-    if [ ! -x "$dest/SuncommControlCenter" ]; then
+    if [ ! -x "$dest/LiberalisControlCenter" ]; then
       write_linux_launcher "$dest"
     fi
     install_macos_app "$dest"
@@ -707,6 +722,7 @@ Run the installer from a clone or extracted folder outside the install directory
     install_linux_desktop "$dest"
   fi
 
+  remove_legacy_install
   print_done "$dest"
 }
 

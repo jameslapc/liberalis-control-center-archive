@@ -246,19 +246,19 @@ class TestShouldFix4And5Headers(unittest.TestCase):
     def test_desktop_shebang_first_and_version(self):
         lines = (ROOT / "desktop_app.py").read_text(encoding="utf-8").splitlines()
         self.assertEqual(lines[0], "#!/usr/bin/env python3")
-        self.assertIn("Suncomm Control Center desktop window", "\n".join(lines[:8]))
+        self.assertIn("Liberalis Control Center desktop window", "\n".join(lines[:8]))
         self.assertNotIn("desktop window (v1.4)", "\n".join(lines[:8]))
         self.assertNotIn("v1.6.2", "\n".join(lines[:8]))
 
     def test_spdx_headers_present(self):
         files = ["wgconf.py", "static/app.js", "static/layouts.js", "run.sh", "install-desktop.sh",
-                 "uninstall-desktop.sh", "SuncommControlCenter", "desktop_app.py", "suncomm_ui.py",
+                 "uninstall-desktop.sh", "LiberalisControlCenter", "desktop_app.py", "suncomm_ui.py",
                  "keepreach.py", "v15_features.py"]
         for rel in files:
             head = "\n".join((ROOT / rel).read_text(encoding="utf-8").splitlines()[:6])
             self.assertIn("SPDX-License-Identifier: GPL-3.0-or-later", head, rel)
             self.assertIn("Copyright (C) 2026 jameslapc", head, rel)
-        for rel in ["run.sh", "install-desktop.sh", "uninstall-desktop.sh", "SuncommControlCenter",
+        for rel in ["run.sh", "install-desktop.sh", "uninstall-desktop.sh", "LiberalisControlCenter",
                     "desktop_app.py", "suncomm_ui.py"]:
             self.assertTrue((ROOT / rel).read_text(encoding="utf-8").startswith("#!"), rel)
         script = keepreach.generate_merlin_script(keepreach.validate_keep_settings())
@@ -269,7 +269,7 @@ class TestShouldFix4And5Headers(unittest.TestCase):
 
 class TestReadmeAndVersion(unittest.TestCase):
     def test_version(self):
-        self.assertEqual(ui.APP_VERSION, "1.7.1")
+        self.assertEqual(ui.APP_VERSION, "1.7.2")
 
     def test_readme(self):
         md = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -280,6 +280,7 @@ class TestReadmeAndVersion(unittest.TestCase):
         self.assertIn("## New in v1.6.2", heads)
         self.assertIn("## New in v1.7.0", heads)
         self.assertIn("## New in v1.7.1", heads)
+        self.assertIn("## New in v1.7.2", heads)
         self.assertIn("Tailscale setup was removed", changelog)
         self.assertEqual(sum(1 for h in heads if "v1.6.1" in h), 1)
         self.assertIn("LuCI", md)

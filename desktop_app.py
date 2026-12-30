@@ -2,7 +2,7 @@
 # Copyright (C) 2026 jameslapc
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Suncomm Control Center desktop window.
+Liberalis Control Center desktop window.
 
 Opens the app in its own window with pywebview. A local backend binds to
 127.0.0.1 on an ephemeral port. The window loads only after that backend
@@ -33,7 +33,7 @@ import suncomm_ui as ui  # noqa: E402
 # including when PyInstaller unpacks the bundle into sys._MEIPASS.
 HERE = ui.resource_root()
 
-APP_NAME = "Suncomm Control Center"
+APP_NAME = "Liberalis Control Center"
 
 # Downloads the pages may ask for. Nothing else can be saved through the bridge.
 DOWNLOAD_PATHS = (
@@ -114,7 +114,7 @@ class DesktopBridge:
             raw = rep.raw
         else:
             raw = json.dumps(rep.payload, indent=2).encode("utf-8")
-        fallback = "suncomm-snapshot.json" if base == "/api/snapshot" else "download"
+        fallback = "liberalis-snapshot.json" if base == "/api/snapshot" else "download"
         return rep.status, _filename_from(rep.disposition, fallback), raw, None
 
     def download(self, path: str = "") -> dict[str, Any]:
@@ -229,7 +229,7 @@ def start_backend(app: ui.SuncommApp, host: str = "127.0.0.1", port: int = 0) ->
     """Bind the local backend and return (server, bound_port)."""
     server = ui.ThreadingHTTPServer((host, port), ui.make_handler(app))
     bound = int(server.server_address[1])
-    thread = threading.Thread(target=server.serve_forever, name="suncomm-backend", daemon=True)
+    thread = threading.Thread(target=server.serve_forever, name="liberalis-backend", daemon=True)
     thread.start()
     return server, bound
 
@@ -342,7 +342,7 @@ def open_browser_fallback(demo: bool, reason: str) -> int:
     try:
         wait_for_backend(port)
         url = desktop_page_url(port)
-        print("Opening Suncomm Control Center in your browser at " + url, file=sys.stderr)
+        print("Opening Liberalis Control Center in your browser at " + url, file=sys.stderr)
         print(url, flush=True)
         webbrowser.open(url)
         try:

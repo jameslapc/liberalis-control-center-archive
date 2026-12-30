@@ -178,7 +178,7 @@ class TestConfigAndHttpRoutes(unittest.TestCase):
     def test_static_root_and_status(self):
         st, html = self._req("GET", "/")
         self.assertEqual(st, 200)
-        self.assertIn("Suncomm Control Center", html)
+        self.assertIn("Liberalis Control Center", html)
         st, raw = self._req("GET", "/api/status")
         self.assertEqual(st, 200)
         d = json.loads(raw)
@@ -251,7 +251,7 @@ class TestConfigAndHttpRoutes(unittest.TestCase):
         st, raw = self._req("GET", "/api/snapshot")
         self.assertEqual(st, 200)
         snap = json.loads(raw)
-        self.assertEqual(snap["app"], "suncomm-ui")
+        self.assertEqual(snap["app"], "liberalis-control-center")
 
         # Config save: verify 0600 permissions and password redaction
         st, raw = self._req("POST", "/api/config", {"mode": "demo", "host": "192.168.88.1", "password": "topsecretvalue"})
