@@ -201,7 +201,7 @@
   }
 
   // Branding comes from branding.json through the backend (status.branding).
-  const brand = { theme: "plain", app_name: "Suncomm Control Center", brand_line: "", logo: "router", logo_file: "brand/router-icon.svg", accents: false,
+  const brand = { theme: "plain", app_name: "Suncomm Control Center", brand_line: "", logo: "router", logo_file: "brand/app-icon.svg", accents: false,
     tagline: "For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel." };
 
   function applyBranding(b) {
@@ -214,7 +214,7 @@
     $("#brandApp").textContent = brand.app_name;
     $("#legalLine").textContent = brand.tagline + " · Version " + (brand.version || "");
     const logo = $("#brandLogo");
-    logo.src = "brand/router-icon.svg";
+    logo.src = brand.logo_file || "brand/app-icon.svg";
     root.removeAttribute("data-accent");
   }
 

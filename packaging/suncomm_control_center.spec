@@ -8,7 +8,7 @@ import sys
 
 ROOT = Path(SPECPATH).resolve().parent
 APP_NAME = "SuncommControlCenter"
-MAC_APP_NAME = "Suncomm Control Center"
+MAC_APP_NAME = "Liberalis Control Center"
 
 
 def read_app_version() -> str:
@@ -21,6 +21,10 @@ def read_app_version() -> str:
 
 APP_VERSION = read_app_version()
 
+ICON_ICO = ROOT / "packaging" / "icons" / "suncomm-control-center.ico"
+ICON_ICNS = ROOT / "packaging" / "icons" / "suncomm-control-center.icns"
+ICON_PNG = ROOT / "packaging" / "icons" / "suncomm-control-center.png"
+
 datas = [
     (str(ROOT / "static"), "static"),
     (str(ROOT / "branding.json"), "."),
@@ -28,6 +32,9 @@ datas = [
     (str(ROOT / "static" / "fonts" / "OFL.txt"), "."),
     (str(ROOT / "THIRD_PARTY_NOTICES.txt"), "."),
     (str(ROOT / "README.txt"), "."),
+    (str(ICON_ICO), "."),
+    (str(ICON_ICNS), "."),
+    (str(ICON_PNG), "."),
 ]
 
 hiddenimports = [
@@ -77,13 +84,14 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=str(ICON_ICO) if sys.platform.startswith("win") else None,
 )
 
 if sys.platform == "darwin":
     app = BUNDLE(
         exe,
         name=f"{MAC_APP_NAME}.app",
-        icon=None,
+        icon=str(ICON_ICNS),
         bundle_identifier="local.suncomm.controlcenter",
         info_plist={
             "CFBundleName": MAC_APP_NAME,

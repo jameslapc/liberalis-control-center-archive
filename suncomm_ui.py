@@ -3222,7 +3222,7 @@ DEFAULT_BRANDING = {
     "brand_line": "",
     "tagline": "For the Suncomm O8 Ultra. Not affiliated with Suncomm or Quectel.",
     "logo": "router",
-    "logo_file": "brand/router-icon.svg",
+    "logo_file": "brand/app-icon.svg",
     "accents": False,
 }
 

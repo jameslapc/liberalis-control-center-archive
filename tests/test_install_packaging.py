@@ -32,7 +32,9 @@ NEW_TEXT_FILES = [
     "packaging/suncomm_control_center.spec",
     "packaging/requirements-build.txt",
     "packaging/make_icons.py",
+    "packaging/macos/dmg_settings.py",
     "packaging/linux/AppRun",
+    "tests/test_icons.py",
     "packaging/windows/suncomm.iss",
     ".github/workflows/ci.yml",
     ".github/workflows/release.yml",
@@ -104,7 +106,9 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
             "packaging/build.py",
             "packaging/frozen_entry.py",
             "packaging/make_icons.py",
+            "packaging/macos/dmg_settings.py",
             "packaging/windows/suncomm.iss",
+            "tests/test_icons.py",
             "packaging/linux/AppRun",
             "packaging/linux/suncomm-control-center.desktop",
             ".github/workflows/ci.yml",
@@ -182,11 +186,22 @@ class TestInstallerFilesAndSyntax(unittest.TestCase):
         self.assertIn("appimage-extract-and-run", ci)
         self.assertIn("hdiutil", ci)
         self.assertIn("codesign --verify --deep --strict", ci)
+        self.assertIn(".background.tiff", ci)
         self.assertIn("spctl -a -vv -t exec", ci)
         self.assertIn("python -m pytest -q", ci)
         build = (ROOT / "packaging" / "build.py").read_text(encoding="utf-8")
         self.assertIn('codesign", "--force", "--deep", "-s", "-"', build)
+        self.assertIn("dmgbuild", build)
         iss = (ROOT / "packaging" / "windows" / "suncomm.iss").read_text(encoding="utf-8")
+        self.assertIn("WizardImageFile", iss)
+        self.assertIn("WizardSmallImageFile", iss)
+        spec = (ROOT / "packaging" / "suncomm_control_center.spec").read_text(encoding="utf-8")
+        self.assertIn("suncomm-control-center.ico", spec)
+        self.assertIn("suncomm-control-center.icns", spec)
+        desktop = (ROOT / "packaging" / "linux" / "suncomm-control-center.desktop").read_text(encoding="utf-8")
+        self.assertIn("Name=Liberalis Control Center", desktop)
+        self.assertIn("StartupWMClass=SuncommControlCenter", desktop)
+        self.assertIn("Icon=suncomm-control-center", desktop)
         self.assertIn("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", iss)
         self.assertIn("MicrosoftEdgeWebview2Setup.exe", iss)
         self.assertIn("GetSHA256OfFile", iss)

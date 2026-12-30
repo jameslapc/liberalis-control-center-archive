@@ -314,7 +314,7 @@ Clone the repository and run ./install.sh from that folder if no release is publ
     found=$candidate
     break
   done <<EOF
-$(find "$DOWNLOAD_TMP" -maxdepth 4 \( -name suncomm_ui.py -o -name SuncommControlCenter -o -name 'Suncomm Control Center.app' \) -print)
+$(find "$DOWNLOAD_TMP" -maxdepth 4 \( -name suncomm_ui.py -o -name SuncommControlCenter -o -name 'Suncomm Control Center.app' -o -name 'Liberalis Control Center.app' \) -print)
 EOF
   [ -n "$found" ] || die "The downloaded archive did not contain the app files."
   if [ -d "$found" ]; then
@@ -532,7 +532,10 @@ install_linux_desktop() {
   local icon_dir="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
   local bin_dir="$HOME/.local/bin"
   mkdir -p "$app_dir" "$icon_dir" "$bin_dir"
-  local icon_src="$dest/static/brand/router-icon.svg"
+  local icon_src="$dest/static/brand/app-icon.svg"
+  if [ ! -f "$icon_src" ]; then
+    icon_src="$dest/static/brand/router-icon.svg"
+  fi
   if [ -f "$icon_src" ]; then
     cp "$icon_src" "$icon_dir/suncomm-control-center.svg"
   fi
@@ -543,13 +546,15 @@ install_linux_desktop() {
   cat > "$app_dir/suncomm-control-center.desktop" <<DESK
 [Desktop Entry]
 Type=Application
-Name=Suncomm Control Center
+Name=Liberalis Control Center
 Comment=Signal, aiming, bands, devices, SIM and passthrough for the Suncomm O8 Ultra
 Exec="$dest/SuncommControlCenter"
 Icon=${icon_line#Icon=}
 Terminal=false
 Categories=Network;
 Keywords=suncomm;5g;modem;router;
+StartupWMClass=SuncommControlCenter
+StartupNotify=true
 DESK
   chmod 644 "$app_dir/suncomm-control-center.desktop"
   ln -sfn "$dest/SuncommControlCenter" "$bin_dir/suncomm-control-center"
@@ -566,7 +571,7 @@ DESK
 
 install_macos_app() {
   local dest=$1
-  local app="$HOME/Applications/Suncomm Control Center.app"
+  local app="$HOME/Applications/Liberalis Control Center.app"
   local version
   version=$(read_app_version "$dest")
   [ -n "$version" ] || version="0"
@@ -577,9 +582,9 @@ install_macos_app() {
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Suncomm Control Center</string>
+  <string>Liberalis Control Center</string>
   <key>CFBundleDisplayName</key>
-  <string>Suncomm Control Center</string>
+  <string>Liberalis Control Center</string>
   <key>CFBundleIdentifier</key>
   <string>local.suncomm.controlcenter</string>
   <key>CFBundleVersion</key>

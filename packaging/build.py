@@ -121,12 +121,23 @@ def download_verified(url: str, dest: Path, expected: str) -> Path:
     return dest
 
 
+def icon_paths() -> dict[str, Path]:
+    icons = ROOT / "packaging" / "icons"
+    return {
+        "png": icons / "suncomm-control-center.png",
+        "ico": icons / "suncomm-control-center.ico",
+        "icns": icons / "suncomm-control-center.icns",
+        "svg": icons / "suncomm-control-center.svg",
+        "hicolor": icons / "linux" / "hicolor",
+    }
+
+
 def ensure_icons() -> tuple[Path, Path]:
-    png = ROOT / "packaging" / "icons" / "suncomm-control-center.png"
-    ico = ROOT / "packaging" / "icons" / "suncomm-control-center.ico"
-    if not png.is_file() or not ico.is_file():
+    paths = icon_paths()
+    needed = [paths["png"], paths["ico"], paths["icns"], paths["svg"]]
+    if any(not path.is_file() for path in needed):
         run([sys.executable, str(ROOT / "packaging" / "make_icons.py")])
-    return png, ico
+    return paths["png"], paths["ico"]
 
 
 def copy_notices(dest: Path) -> None:
@@ -197,9 +208,10 @@ def build_windows_setup(version: str, out_dir: Path) -> Path:
 
 
 def build_macos_dmg(version: str, out_dir: Path) -> Path:
-    app = ROOT / "dist" / "Suncomm Control Center.app"
+    app = ROOT / "dist" / "Liberalis Control Center.app"
     if not app.is_dir():
         raise SystemExit(f"Expected macOS app bundle missing: {app}")
+    ensure_icons()
     stage = ROOT / "dist" / "dmg-stage"
     if stage.exists():
         shutil.rmtree(stage)
@@ -210,25 +222,48 @@ def build_macos_dmg(version: str, out_dir: Path) -> Path:
     # after PyInstaller signs the app breaks the seal and Gatekeeper reports
     # the quarantined app as damaged.
     copy_notices(resources)
+    icns = ROOT / "packaging" / "icons" / "suncomm-control-center.icns"
+    if icns.is_file():
+        shutil.copy2(icns, resources / "suncomm-control-center.icns")
     subprocess.check_call(["codesign", "--force", "--deep", "-s", "-", str(stage / app.name)])
     copy_notices(stage)
-    os.symlink("/Applications", stage / "Applications")
+    background_1x = ROOT / "packaging" / "macos" / "dmg-background.png"
+    background_2x = ROOT / "packaging" / "macos" / "dmg-background@2x.png"
+    background_tiff = ROOT / "packaging" / "macos" / "dmg-background.tiff"
+    if background_1x.is_file() and background_2x.is_file():
+        subprocess.check_call(
+            [
+                "tiffutil",
+                "-cathidpicheck",
+                str(background_1x),
+                str(background_2x),
+                "-out",
+                str(background_tiff),
+            ]
+        )
     dest = out_dir / f"SuncommControlCenter-{version}-macos-arm64.dmg"
     if dest.exists():
         dest.unlink()
+    env = dict(
+        os.environ,
+        SUNCOMM_DMG_APP=str(stage / app.name),
+        SUNCOMM_DMG_EXTRAS=os.pathsep.join(
+            str(stage / name) for name in ("LICENSE", "OFL.txt", "THIRD_PARTY_NOTICES.txt", "README.txt") if (stage / name).is_file()
+        ),
+        SUNCOMM_DMG_VOLUME_ICON=str(icns),
+        SUNCOMM_DMG_BACKGROUND=str(background_tiff if background_tiff.is_file() else background_1x),
+    )
     subprocess.check_call(
         [
-            "hdiutil",
-            "create",
-            "-volname",
-            "Suncomm Control Center",
-            "-srcfolder",
-            str(stage),
-            "-ov",
-            "-format",
-            "UDZO",
+            sys.executable,
+            "-m",
+            "dmgbuild",
+            "-s",
+            str(ROOT / "packaging" / "macos" / "dmg_settings.py"),
+            "Liberalis Control Center",
             str(dest),
-        ]
+        ],
+        env=env,
     )
     print(f"Wrote {dest}")
     return dest
@@ -248,7 +283,6 @@ def build_linux_appimage(version: str, out_dir: Path) -> Path:
         shutil.rmtree(appdir)
     (appdir / "usr" / "bin").mkdir(parents=True)
     (appdir / "usr" / "share" / "applications").mkdir(parents=True)
-    (appdir / "usr" / "share" / "icons" / "hicolor" / "128x128" / "apps").mkdir(parents=True)
     shutil.copy2(binary, appdir / "usr" / "bin" / "SuncommControlCenter")
     (appdir / "usr" / "bin" / "SuncommControlCenter").chmod(0o755)
     shutil.copy2(ROOT / "packaging" / "linux" / "AppRun", appdir / "AppRun")
@@ -256,8 +290,17 @@ def build_linux_appimage(version: str, out_dir: Path) -> Path:
     desktop = ROOT / "packaging" / "linux" / "suncomm-control-center.desktop"
     shutil.copy2(desktop, appdir / "suncomm-control-center.desktop")
     shutil.copy2(desktop, appdir / "usr" / "share" / "applications" / "suncomm-control-center.desktop")
+    hicolor = ROOT / "packaging" / "icons" / "linux" / "hicolor"
+    if hicolor.is_dir():
+        shutil.copytree(hicolor, appdir / "usr" / "share" / "icons" / "hicolor")
     shutil.copy2(png, appdir / "suncomm-control-center.png")
-    shutil.copy2(png, appdir / "usr" / "share" / "icons" / "hicolor" / "128x128" / "apps" / "suncomm-control-center.png")
+    diricon = appdir / ".DirIcon"
+    if diricon.exists() or diricon.is_symlink():
+        diricon.unlink()
+    diricon.symlink_to("suncomm-control-center.png")
+    svg = ROOT / "packaging" / "icons" / "suncomm-control-center.svg"
+    if svg.is_file():
+        shutil.copy2(svg, appdir / "suncomm-control-center.svg")
     copy_notices(appdir)
     dest = out_dir / f"SuncommControlCenter-{version}-x86_64.AppImage"
     if dest.exists():
@@ -314,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if platform == "darwin":
-        app = dist / "Suncomm Control Center.app"
+        app = dist / "Liberalis Control Center.app"
         if not app.is_dir():
             raise SystemExit(f"Expected macOS app bundle missing: {app}")
         archive = out_dir / "SuncommControlCenter-macos-arm64.zip"
